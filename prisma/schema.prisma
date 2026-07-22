@@ -1,0 +1,69 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Get a free hosted Postgres database in seconds: `npx create-db`
+
+generator client {
+  provider = "prisma-client"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ==================== 用户表 ====================
+// 存储注册的客户信息
+model User {
+  id        String   @id @default(uuid())  // 主键，自动生成UUID
+  email     String   @unique               // 邮箱，唯一不能重复
+  password  String                          // 密码（加密后存储）
+  name      String                          // 用户名
+  phone     String?                         // 手机号（可选）
+  createdAt DateTime @default(now())        // 创建时间，自动填充
+  updatedAt DateTime @updatedAt             // 更新时间，自动更新
+
+  // 关联：一个用户可以有多条报告
+  reports UserReport[]
+  // 关联：一个用户可以有多条聊天记录
+  chats   Chat[]
+}
+
+// ==================== 管理员表 ====================
+// 独立于用户表，管理员有自己的账号体系
+model Admin {
+  id        String   @id @default(uuid())  // 主键
+  email     String   @unique               // 邮箱，唯一
+  password  String                          // 密码（加密后）
+  name      String                          // 管理员姓名
+  role      String   @default("admin")     // 角色：admin 或 superadmin
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+// ==================== 用户报告表 ====================
+// Agent 分析客户后生成的销售报告，供销售人员查看
+model UserReport {
+  id                String   @id @default(uuid())  // 主键
+  userId            String                          // 关联的用户ID
+  user              User     @relation(fields: [userId], references: [id]) // 外键关联User表
+  summary           String?                         // 需求总结（文字描述）
+  needs             Json?                           // 客户需求（JSON格式，灵活存储）
+  psychology        Json?                           // 心理分析结果
+  interestLevel     String?                         // 兴趣等级：high / medium / low
+  recommendProducts Json?                           // 推荐的产品列表
+  score             Int?                            // 意向评分 1-100
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+}
+
+// ==================== 对话表 ====================
+// 存储客户和Agent的聊天记录
+model Chat {
+  id        String   @id @default(uuid())  // 主键
+  userId    String                          // 关联的用户ID
+  user      User     @relation(fields: [userId], references: [id]) // 外键关联User表
+  role      String                          // 消息角色：user / assistant / system
+  content   String                          // 消息内容
+  createdAt DateTime @default(now())        // 发送时间
+}
