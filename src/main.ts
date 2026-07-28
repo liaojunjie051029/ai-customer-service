@@ -1,8 +1,34 @@
+import 'dotenv/config'; //这个要放第一行，因为它会读取.env文件并设置环境变量，必须在其他模块之前执行
 import { NestFactory } from '@nestjs/core';
+import { ValidationPipe } from '@nestjs/common';
+import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
 import { AppModule } from './app.module';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
-  await app.listen(process.env.PORT ?? 3000);
+  // 2. 全局自动校验请求参数，过滤前端非法多余字段，防脏数据、防越权
+  //   想要校验生效，必须先安装包：
+  // pnpm install class-validator class-transformer
+  app.useGlobalPipes(new ValidationPipe({ whitelist: true }));
+  // 1. 开启跨域，前端能正常调接口
+  app.enableCors();
+  // 生产推荐：只允许指定域名访问，更安全
+  // app.enableCors({
+  //   origin: ["https://你的前端域名"],
+  //   credentials: true
+  // });
+
+  const config = new DocumentBuilder()
+    .setTitle('AI 客服 Agent API')
+    .setDescription('智能客服系统接口文档')
+    .setVersion('1.0')
+    .addBearerAuth()
+    .build();
+  const document = SwaggerModule.createDocument(app, config);
+  SwaggerModule.setup('api-docs', app, document);
+
+  await app.listen(3000);
+  console.log('服务启动: http://localhost:3000');
+  console.log('API 文档: http://localhost:3000/api-docs');
 }
 bootstrap();
