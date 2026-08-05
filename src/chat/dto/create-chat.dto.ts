@@ -11,6 +11,10 @@ export class CreateChatDto {
   @IsIn(['user', 'assistant', 'system'])
   role!: string;
 
+  @ApiProperty({ example: 'session-uuid-here' })
+  @IsString()
+  sessionId!: string;
+
   @ApiProperty({ example: '你们有什么产品？' })
   @IsString()
   content!: string;

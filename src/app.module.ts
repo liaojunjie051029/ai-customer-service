@@ -6,16 +6,20 @@ import { AdminModule } from './admin/admin.module';
 import { ReportModule } from './report/report.module';
 import { ChatModule } from './chat/chat.module';
 import { AuthModule } from './auth/auth.module';
+import { KnowledgeModule } from './knowledge/knowledge.module';
+import { AiModule } from './ai/ai.module';
 
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true }),
+    KnowledgeModule,
     PrismaModule,
     UserModule,
     AdminModule,
     ReportModule,
     ChatModule,
     AuthModule,
+    AiModule,
   ],
 })
 export class AppModule {}

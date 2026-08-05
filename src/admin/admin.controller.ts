@@ -20,7 +20,7 @@ export class AdminController {
   constructor(private adminService: AdminService) {}
 
   @Post()
-  @UseGuards(AuthGuard(), RolesGuard)
+  @UseGuards(AuthGuard('jwt'), RolesGuard)
   @Roles('admin')
   @ApiBearerAuth()
   @ApiOperation({ summary: '创建管理员' })
