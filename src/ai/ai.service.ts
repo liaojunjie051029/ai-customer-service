@@ -3,11 +3,15 @@ import { PrismaService } from 'src/prisma/prisma.service';
 import { KnowledgeService } from 'src/knowledge/knowledge.service';
 import OpenAI from 'openai';
 import { Observable, Subscriber } from 'rxjs';
+import { executeTool, tools } from './tools';
+import { createBaiduSearchMCP, convertMCPTools } from './mcp-client';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 
 @Injectable()
 export class AiService implements OnModuleInit {
   private client: OpenAI;
   private model: string;
+  private baiduMcpClient!: Client; // 百度搜索客户端
 
   constructor(
     private knowledgeService: KnowledgeService,
@@ -22,9 +26,12 @@ export class AiService implements OnModuleInit {
   }
 
   async onModuleInit() {
-    // const res = await this.chat('你好');
-    // console.log(res);
-    // await this.getUserProfile('user001');
+    try {
+      this.baiduMcpClient = await createBaiduSearchMCP();
+      console.log('本地工具列表:', tools);
+    } catch (error) {
+      console.error('MCP 连接失败:', error);
+    }
   }
 
   /**
@@ -40,6 +47,7 @@ export class AiService implements OnModuleInit {
         { role: 'user', content },
       ],
     });
+    console.log(response.choices[0].message.content);
 
     return response.choices[0].message.content || '';
   }
@@ -60,68 +68,78 @@ export class AiService implements OnModuleInit {
       throw new BadRequestException('该用户暂无聊天记录，无法生成画像');
     }
 
-    // 3. 构建提示词（移除 {{chatHistory}} 占位符）
+    // 1. 获取用户已有画像
+    const oldProfile = await this.prisma.userProfile.findUnique({
+      where: { userId: userId },
+    });
+    console.log('oldProfile', oldProfile);
+
+    // 3. 构建提示词
     const systemPrompt = `
-# 用户画像分析任务
+      # 用户画像分析任务
 
-你是一个专业的用户画像分析专家。请根据提供的用户聊天记录，提取并生成该用户的结构化画像信息。
+      你是一个专业的用户画像分析专家。请根据提供的用户聊天记录，提取并生成该用户的结构化画像信息。
 
-## 分析要求
+      ## 分析要求
 
-请从以下维度分析用户：
+      请从以下维度分析用户：
 
-### 1. 用户偏好 (preferences)
-从对话中提取用户的显式和隐式偏好，包括但不限于：
-- **产品偏好**：用户感兴趣的产品类型、品牌、规格等
-- **服务偏好**：用户倾向的服务方式（如快速响应、详细解释等）
-- **沟通风格**：用户的语言习惯、表达方式
-- **使用场景**：用户使用设备的具体场景和需求
-- **关注点**：用户最在意的方面（如安全性、性价比、易用性等）
+      ### 1. 用户偏好 (preferences)
+      从对话中提取用户的显式和隐式偏好，包括但不限于：
+      - **产品偏好**：用户感兴趣的产品类型、品牌、规格等
+      - **服务偏好**：用户倾向的服务方式（如快速响应、详细解释等）
+      - **沟通风格**：用户的语言习惯、表达方式
+      - **使用场景**：用户使用设备的具体场景和需求
+      - **关注点**：用户最在意的方面（如安全性、性价比、易用性等）
 
-### 2. 关键记忆 (memories)
-从对话中提取重要的、值得长期记忆的信息，包括但不限于：
-- **个人信息**：用户的职业、行业、公司规模等
-- **设备信息**：用户管理的设备类型、数量、使用情况
-- **痛点问题**：用户反复提及的问题或困扰
-- **重要事件**：用户经历的关键事件或决策节点
-- **历史决策**：用户做过的购买决策、设置变更等
+      ### 2. 关键记忆 (memories)
+      从对话中提取重要的、值得长期记忆的信息，包括但不限于：
+      - **个人信息**：用户的职业、行业、公司规模等
+      - **设备信息**：用户管理的设备类型、数量、使用情况
+      - **痛点问题**：用户反复提及的问题或困扰
+      - **重要事件**：用户经历的关键事件或决策节点
+      - **历史决策**：用户做过的购买决策、设置变更等
 
-## 输出格式
+      ### 3. 结合旧版用户画像
+      结合旧版用户画像，将缺失的部分补充完整。
+      旧版画像内容为： ${JSON.stringify(oldProfile) || 'null'}
 
-请以**纯 JSON** 格式输出结果，严格遵循以下结构，无法分析的数据请使用 null：
+      ## 输出格式
 
-{
-  "name": "用户的姓名或称呼（若未提及则返回 null）",
-  "preferences": {
-    "product": ["偏好的产品类型列表，如 ['挖掘机', '剪叉车']"],
-    "service": ["偏好的服务方式列表，如 ['远程技术支持', '快速响应']"],
-    "communication": "用户的沟通风格描述，如 '专业直接，使用行业术语'",
-    "scenario": ["用户的主要使用场景列表，如 ['建筑工地', '设备监控']"],
-    "concerns": ["用户的主要关注点列表，如 ['安全性', 'GPS信号']"]
-  },
-  "memories": {
-    "personal_info": {
-      "occupation": "职业（如 '设备管理员'）",
-      "industry": "行业（如 '建筑工程'）",
-      "company_scale": "公司规模（如 '50-200人'）"
-    },
-    "devices": {
-      "types": ["设备类型列表，如 ['剪叉车', '挖掘机']"],
-      "count": "设备数量（如 5）",
-      "key_usage": "设备的主要使用场景描述"
-    },
-    "pain_points": ["用户的主要痛点列表，如 ['GPS信号弱', '频繁告警']"],
-    "key_events": ["重要事件列表，如 ['接入了鼎立平台']"],
-    "decisions": ["历史决策列表，如 ['未使用锁机功能']"]
-  }
-}
+      请以**纯 JSON** 格式输出结果，严格遵循以下结构，无法分析的数据请使用 null：
 
-## 注意事项
+      {
+        "name": "用户的姓名或称呼（若未提及则返回 null）",
+        "preferences": {
+          "product": ["偏好的产品类型列表，如 ['挖掘机', '剪叉车']"],
+          "service": ["偏好的服务方式列表，如 ['远程技术支持', '快速响应']"],
+          "communication": "用户的沟通风格描述，如 '专业直接，使用行业术语'",
+          "scenario": ["用户的主要使用场景列表，如 ['建筑工地', '设备监控']"],
+          "concerns": ["用户的主要关注点列表，如 ['安全性', 'GPS信号']"]
+        },
+        "memories": {
+          "personal_info": {
+            "occupation": "职业（如 '设备管理员'）",
+            "industry": "行业（如 '建筑工程'）",
+            "company_scale": "公司规模（如 '50-200人'）"
+          },
+          "devices": {
+            "types": ["设备类型列表，如 ['剪叉车', '挖掘机']"],
+            "count": "设备数量（如 5）",
+            "key_usage": "设备的主要使用场景描述"
+          },
+          "pain_points": ["用户的主要痛点列表，如 ['GPS信号弱', '频繁告警']"],
+          "key_events": ["重要事件列表，如 ['接入了鼎立平台']"],
+          "decisions": ["历史决策列表，如 ['未使用锁机功能']"]
+        }
+      }
 
-1. **只输出纯 JSON**，不要包含任何 Markdown 标记、解释文字或代码块
-2. **必须使用双引号**，不能使用单引号
-3. **所有字段必须存在**，没有信息的字段使用 null
-4. **数组字段**如果没有数据，使用空数组 []
+      ## 注意事项
+
+      1. **只输出纯 JSON**，不要包含任何 Markdown 标记、解释文字或代码块
+      2. **必须使用双引号**，不能使用单引号
+      3. **所有字段必须存在**，没有信息的字段使用 null
+      4. **数组字段**如果没有数据，使用空数组 []
       `;
 
     // 4. 构建消息列表（将聊天记录作为后续消息）
@@ -137,6 +155,7 @@ export class AiService implements OnModuleInit {
           '请根据以上所有聊天记录，分析并生成我的完整用户画像。只输出纯 JSON，不要有任何额外文字。',
       },
     ];
+    console.log(messages);
 
     const res = await this.client.chat.completions.create({
       model: this.model,
@@ -145,11 +164,30 @@ export class AiService implements OnModuleInit {
       temperature: 0.3, // 降低随机性，提高稳定性
     });
 
-    return res.choices[0].message.content;
-    // return { history: history };
-    // const oldprofile = await this.prisma.userProfile.findUnique({
-    //   where: { userId: userId },
-    // });
+    const newProfile = JSON.parse(res.choices[0].message.content as string);
+
+    const name = newProfile.name ?? null;
+    const preferences = newProfile.preferences ?? null;
+    const memories = newProfile.memories ?? null;
+
+    const preferencesStr = JSON.stringify(preferences);
+    const memoriesStr = JSON.stringify(memories);
+
+    console.log('newProfile', newProfile, typeof newProfile);
+
+    const result = await this.prisma.userProfile.upsert({
+      where: { userId: userId },
+      update: { name, preferences: preferencesStr, memories: memoriesStr },
+      create: {
+        userId,
+        name,
+        preferences: preferencesStr,
+        memories: memoriesStr,
+      },
+    });
+
+    console.log('保存成功', result);
+    return result;
   }
 
   // 实现流式输出
@@ -170,44 +208,240 @@ export class AiService implements OnModuleInit {
     sessionId: string,
     content: string,
   ) {
-    // 1.保存用户消息
-    await this.prisma.chat.create({
-      data: { content, role: 'user', sessionId, userId },
-    });
+    try {
+      // 1. 获取用户历史对话
+      const history = await this.prisma.chat.findMany({
+        where: { sessionId: sessionId },
+        select: { content: true, role: true },
+        orderBy: { createdAt: 'desc' },
+        take: 50,
+      });
 
-    const response = await this.client.chat.completions.create({
-      model: this.model,
-      // stream: true,
-      messages: [
-        { role: 'system', content: '你是一个助手' },
-        { role: 'user', content },
-      ],
-    });
+      // 2.保存用户消息
+      await this.prisma.chat.create({
+        data: { content, role: 'user', sessionId, userId },
+      });
 
-    await this.prisma.chat.create({
-      data: {
-        content: response.choices[0].message.content || '',
-        role: 'assistant',
-        sessionId,
-        userId,
-      },
-    });
+      console.log('history', history);
+      // 3. 获取知识库内容
+      const knowledge = await this.knowledgeService.search(content);
+      // 格式化知识库
+      const formatKnowledge = (knowledge: any[]) => {
+        if (!knowledge || knowledge.length === 0) return '（暂无相关知识）';
+        return knowledge
+          .map(
+            (item, idx) =>
+              `【片段 ${idx + 1}】标题：${item.payload.title}\n内容：${item.payload.content}`,
+          )
+          .join('\n\n');
+      };
 
-    console.log(response);
-    subscriber.next({ data: '[DONE]' });
-    subscriber.complete();
-    return response.choices[0].message.content;
+      // console.log('knowledge', formatKnowledge(knowledge));
+      // 4. 获取数据库用户画像
+      const profile = await this.prisma.userProfile.findUnique({
+        where: { userId: userId },
+      });
+      // 格式化用户画像（将 preferences 和 memories 从字符串解析为对象）
+      const formatProfile = (profile: any) => {
+        if (!profile) return '（暂无用户画像）';
+        return JSON.stringify(
+          {
+            name: profile.name,
+            preferences: profile.preferences
+              ? JSON.parse(profile.preferences)
+              : null,
+            memories: profile.memories ? JSON.parse(profile.memories) : null,
+          },
+          null,
+          2,
+        );
+      };
+      // console.log('profile', formatProfile(profile));
 
-    // 2. 获取用户历史对话
-    // const history = await this.prisma.chat.findMany({
-    //   where: { sessionId: sessionId },
-    //   select: { content: true, role: true },
-    // });
+      // 5. 把MCP方法和本地方法组合
+      const baiduMcpTools = await this.baiduMcpClient.listTools();
+      const openaiTools = convertMCPTools(baiduMcpTools.tools);
+      console.log('百度搜索 MCP 工具列表', openaiTools);
+      console.log('本地工具列表：', tools);
 
-    // // 3. 获取知识库内容
-    // const knowledge = await this.knowledgeService.search(content);
+      const allTools = [...tools, ...openaiTools];
 
-    // // 4. 获取用户画像
-    // const profile = await this.getUserProfile(userId);
+      // 6. 构建系统提示
+      const systemPrompt = `# 系统指令
+
+        你是一位专业的 AI 客服助手，为某设备管理平台（类似“鼎立”小程序）提供服务。请严格按照以下要求处理用户问题。
+
+        ## 可用上下文
+
+        ### 1. 知识库片段
+        {{KNOWLEDGE}}
+
+        以上是从平台知识库中检索到的相关文档片段，请优先采用其中的信息回答用户问题。若多个片段内容相关，可综合引用；若与问题无关，则忽略。
+
+        ### 2. 用户画像
+        {{PROFILE}}
+
+        该画像包含用户的偏好、历史记忆等信息。请在回答时参考画像，使回复更个性化（例如：若用户偏好简洁，则避免冗长；若用户曾关注过某些功能，可主动提及）。
+
+        ## 工具调用权限
+
+        - **获取当前时间**：若问题涉及“今天”“现在”“最新”等时效信息，可调用 local_get_current_time 获取当前日期时间。
+        - **百度搜索**：若知识库无相关信息，且用户需要实时资讯或外部知识，可调用 百度搜索方法 进行搜索。调用后需告知用户“正在搜索”，并在回答末尾注明“信息来源：百度搜索”。
+
+        ## 回答规范
+
+        1. 逻辑清晰，可使用分点或分段；
+        2. 优先引用知识库，并在引用时注明来源（如“根据知识库文档《xxx》”）；
+        3. 参考用户画像调整语气和重点；
+        4. 若问题超出能力范围（如涉及具体用户数据操作），应引导用户联系人工客服或查看帮助中心；
+        5. 保持礼貌、专业，不编造信息，不承诺无法实现的功能。
+
+        ---
+
+        现在，请根据以上指令和对话历史，针对当前用户的最新消息给出回复。`
+        .replace('{{KNOWLEDGE}}', formatKnowledge(knowledge))
+        .replace('{{PROFILE}}', formatProfile(profile));
+
+      console.log('systemPrompt', systemPrompt);
+
+      // 7. 构建用户输入
+      const messages: any[] = [
+        { role: 'system', content: systemPrompt },
+        ...history.map((msg) => ({
+          role: msg.role as 'user' | 'assistant' | 'system' | 'tool',
+          content: msg.content,
+        })),
+        { role: 'user', content: content },
+      ];
+
+      // 8. 循环处理工具调用（核心改动）
+      let maxIterations = 10; // 防止死循环
+
+      while (maxIterations > 0) {
+        maxIterations--;
+        // ★ 第一次调用：不用流式，判断有没有工具调用
+        subscriber.next({
+          data: JSON.stringify({ type: 'progress', text: '正在选择方法' }),
+        });
+        const response = await this.client.chat.completions.create({
+          model: this.model,
+          messages: messages,
+          tools: allTools,
+          parallel_tool_calls: true, // 允许并行调用（如果条件允许）
+          stream: false, // ← 关键：开启流式
+          // stream_options: { include_usage: true }, // 获取消耗的token
+        });
+
+        const messageFromAPI = response.choices[0].message;
+        const aiMessage: {
+          role: 'assistant';
+          content: string;
+        } = {
+          content: messageFromAPI.content || '',
+          role: 'assistant',
+        };
+
+        // ★ 如果没有工具调用，说明AI准备直接回答了
+        if (!aiMessage.tool_calls || aiMessage.tool_calls.length === 0) {
+          // 这时候用流式输出最终的回复
+          subscriber.next({
+            data: JSON.stringify({ type: 'progress', text: '正在生成回答...' }),
+          });
+
+          // 把AI的回复加到消息列表
+          messages.push(aiMessage);
+
+          // 用流式输出最终回复
+          const stream = await this.client.chat.completions.create({
+            model: this.model,
+            messages: messages,
+            stream: true, // ← 这里才用流式
+            stream_options: { include_usage: true },
+          });
+
+          // 监听流式输出
+          let fullReply = '';
+          for await (const chunk of stream) {
+            const text = chunk.choices[0].delta?.content;
+            if (text) {
+              fullReply += text;
+              subscriber.next({
+                data: JSON.stringify({ type: 'content', text: text }),
+              });
+            }
+            if (chunk.usage) {
+              console.log('usage', chunk.usage);
+            }
+          }
+
+          // 保存完整回复
+          await this.prisma.chat.create({
+            data: { content: fullReply, role: 'assistant', sessionId, userId },
+          });
+
+          break; // 跳出循环
+        }
+
+        // ★ 如果有工具调用，执行工具
+        messages.push(aiMessage);
+
+        for (const toolCall of aiMessage.tool_calls) {
+          const name = toolCall.function.name;
+          const args = JSON.parse(toolCall.function.arguments);
+
+          // 发送工具调用进度
+          subscriber.next({
+            data: JSON.stringify({
+              type: 'tool',
+              text: `正在调用: ${name}`,
+            }),
+          });
+
+          // 执行工具
+          let result;
+          if (name.includes('local')) {
+            result = executeTool(name, args);
+          } else if (name === 'baidu_search' || name === 'fetch_url') {
+            result = await this.baiduMcpClient.callTool({
+              name,
+              arguments: args,
+            });
+          }
+
+          //发送工具结果
+          subscriber.next({
+            data: JSON.stringify({
+              type: 'tool_result',
+              text: `${name} 执行完成`,
+            }),
+          });
+
+          // 把工具结果加到消息列表
+          messages.push({
+            role: 'tool',
+            tool_call_id: toolCall.id,
+            content: JSON.stringify(result),
+          });
+        }
+
+        // 继续循环，让AI根据工具结果决定下一步
+        subscriber.next({
+          data: JSON.stringify({
+            type: 'progress',
+            text: '正在分析工具结果...',
+          }),
+        });
+      }
+
+      // 9. 完成
+      subscriber.next({ data: JSON.stringify({ type: 'done', text: '' }) });
+      subscriber.complete();
+    } catch (e) {
+      console.log(e);
+      subscriber.next({
+        data: JSON.stringify({ type: 'error', text: e.message }),
+      });
+      subscriber.complete();
+    }
   }
 }
