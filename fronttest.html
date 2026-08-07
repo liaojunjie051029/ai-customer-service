@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI 流式聊天测试</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      max-width: 800px;
+      margin: 2rem auto;
+      padding: 0 1rem;
+      background: #f8fafc;
+      color: #0f172a;
+    }
+    h1 {
+      font-size: 1.8rem;
+      font-weight: 600;
+      margin-bottom: 0.5rem;
+    }
+    .sub {
+      color: #475569;
+      margin-bottom: 1.5rem;
+    }
+
+    .status-bar {
+      background: #f1f5f9;
+      border: 1px solid #e2e8f0;
+      border-radius: 8px;
+      padding: 0.7rem 1rem;
+      margin-bottom: 1rem;
+      color: #334155;
+      font-size: 0.95rem;
+      min-height: 2.5rem;
+      display: block;
+      transition: all 0.2s;
+    }
+    .status-bar.hidden {
+      display: none;
+    }
+
+    .chat-box {
+      background: white;
+      border: 1px solid #e2e8f0;
+      border-radius: 12px;
+      padding: 1.5rem;
+      margin-bottom: 1rem;
+      min-height: 300px;
+      max-height: 500px;
+      overflow-y: auto;
+      white-space: pre-wrap;
+      word-break: break-word;
+      line-height: 1.6;
+    }
+    .chat-box .content {
+      color: #0f172a;
+    }
+    .chat-box .error {
+      color: #dc2626;
+      font-weight: 500;
+    }
+
+    .input-row {
+      display: flex;
+      gap: 0.5rem;
+    }
+    .input-row input {
+      flex: 1;
+      padding: 0.7rem 1rem;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      font-size: 1rem;
+    }
+    .input-row button {
+      padding: 0.7rem 1.5rem;
+      background: #0f172a;
+      color: white;
+      border: none;
+      border-radius: 8px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+    .input-row button:hover {
+      background: #1e293b;
+    }
+    .input-row button:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+    .info {
+      margin-top: 1rem;
+      font-size: 0.9rem;
+      color: #475569;
+    }
+    .info span {
+      background: #e2e8f0;
+      padding: 0.1rem 0.5rem;
+      border-radius: 4px;
+    }
+  </style>
+</head>
+<body>
+  <h1>🧪 流式聊天测试</h1>
+  <p class="sub">接口：POST /ai/stream (SSE) — content 流式拼接</p>
+
+  <!-- 状态栏 -->
+  <div class="status-bar" id="statusBar">⏳ 准备就绪</div>
+
+  <!-- 消息显示区域 -->
+  <div class="chat-box" id="chatBox"></div>
+
+  <!-- 输入区域 -->
+  <div class="input-row">
+    <input type="text" id="messageInput" placeholder="输入消息，例如：你好，今天天气怎么样？" />
+    <button id="sendBtn">发送</button>
+  </div>
+
+  <div class="info">
+    <span>userId: cf76d3fb-6ead-4759-bdd1-bdbaa9cb928f</span> &nbsp;
+    <span>sessionId: session_test4</span>
+  </div>
+
+  <script>
+    (function() {
+      const chatBox = document.getElementById('chatBox');
+      const statusBar = document.getElementById('statusBar');
+      const messageInput = document.getElementById('messageInput');
+      const sendBtn = document.getElementById('sendBtn');
+
+      const USER_ID = 'cf76d3fb-6ead-4759-bdd1-bdbaa9cb928f';
+      const SESSION_ID = 'session_test4';
+      const API_URL = 'http://localhost:3000/ai/stream';
+
+      // ---------- 状态变量 ----------
+      let hasContentStarted = false;    // 是否已收到首个 content
+      let fullContent = '';            // 累积的完整回复文本
+      let contentDiv = null;           // 当前显示回复的 DOM 元素
+
+      // ---------- UI 辅助 ----------
+      function updateStatus(text) {
+        statusBar.textContent = text;
+        statusBar.classList.remove('hidden');
+      }
+
+      function hideStatus() {
+        statusBar.classList.add('hidden');
+      }
+
+      // 更新或创建 content 显示块（流式拼接）
+      function updateContent(text) {
+        if (!contentDiv) {
+          contentDiv = document.createElement('div');
+          contentDiv.className = 'content';
+          chatBox.appendChild(contentDiv);
+        }
+        contentDiv.textContent = text;
+        chatBox.scrollTop = chatBox.scrollHeight;
+      }
+
+      // 追加错误块（单独一行）
+      function appendError(text) {
+        const div = document.createElement('div');
+        div.className = 'error';
+        div.textContent = '❌ ' + text;
+        chatBox.appendChild(div);
+        chatBox.scrollTop = chatBox.scrollHeight;
+      }
+
+      // 清空聊天框（保留用户消息？我们会在发送消息时清空整个聊天框，然后添加用户消息）
+      function clearChat() {
+        chatBox.innerHTML = '';
+        contentDiv = null;
+        fullContent = '';
+      }
+
+      // ---------- 事件处理 ----------
+      function handleEvent(event) {
+        const type = event.type;
+        const text = event.text || '';
+
+        if (type === 'content') {
+          // 首次 content：隐藏状态栏
+          if (!hasContentStarted) {
+            hasContentStarted = true;
+            hideStatus();
+          }
+          // 累积并更新显示
+          fullContent += text;
+          updateContent(fullContent);
+        } else {
+          // 非 content 事件：仅当尚未开始 content 时才更新状态栏
+          if (!hasContentStarted) {
+            let displayText = text;
+            if (type === 'progress') displayText = '⏳ ' + text;
+            else if (type === 'tool') displayText = '🔧 ' + text;
+            else if (type === 'tool_result') displayText = '✅ ' + text;
+            else if (type === 'error') displayText = '❌ ' + text;
+            else if (type === 'done') displayText = '✨ ' + text;
+            updateStatus(displayText);
+          }
+          // 如果已经开始 content，忽略这些事件（包括 done）
+        }
+      }
+
+      // ---------- 发送消息 ----------
+      async function sendMessage() {
+        const content = messageInput.value.trim();
+        if (!content) {
+          alert('请输入消息');
+          return;
+        }
+
+        // 禁用控件
+        sendBtn.disabled = true;
+        messageInput.disabled = true;
+        messageInput.value = '';
+
+        // 重置状态
+        hasContentStarted = false;
+        fullContent = '';
+        contentDiv = null;
+        clearChat();
+        updateStatus('⏳ 正在处理...');
+
+        // 显示用户消息
+        const userDiv = document.createElement('div');
+        userDiv.style.fontWeight = '500';
+        userDiv.style.marginBottom = '0.5rem';
+        userDiv.style.color = '#0f172a';
+        userDiv.textContent = '👤 ' + content;
+        chatBox.appendChild(userDiv);
+
+        const body = JSON.stringify({
+          userId: USER_ID,
+          sessionId: SESSION_ID,
+          content: content,
+        });
+
+        try {
+          const response = await fetch(API_URL, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: body,
+          });
+
+          if (!response.ok) {
+            const errText = await response.text();
+            throw new Error(`HTTP ${response.status}: ${errText}`);
+          }
+
+          const reader = response.body.getReader();
+          const decoder = new TextDecoder();
+          let buffer = '';
+
+          while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+
+            buffer += decoder.decode(value, { stream: true });
+            const parts = buffer.split('\n\n');
+            buffer = parts.pop() || '';
+
+            for (const part of parts) {
+              if (!part.trim()) continue;
+              const lines = part.split('\n');
+              for (const line of lines) {
+                if (line.startsWith('data: ')) {
+                  const jsonStr = line.slice(6).trim();
+                  if (!jsonStr) continue;
+                  try {
+                    const event = JSON.parse(jsonStr);
+                    handleEvent(event);
+                  } catch (parseErr) {
+                    console.warn('解析事件失败:', jsonStr, parseErr);
+                    if (!hasContentStarted) {
+                      updateStatus('⚠️ 数据格式异常');
+                    }
+                  }
+                }
+              }
+            }
+          }
+
+          // 处理剩余 buffer
+          if (buffer.trim()) {
+            try {
+              const lines = buffer.split('\n');
+              for (const line of lines) {
+                if (line.startsWith('data: ')) {
+                  const jsonStr = line.slice(6).trim();
+                  if (jsonStr) {
+                    const event = JSON.parse(jsonStr);
+                    handleEvent(event);
+                  }
+                }
+              }
+            } catch (e) { /* ignore */ }
+          }
+
+          // 若最终没收到任何 content，状态栏保留最后信息（如 done）
+          // 但如果已开始 content，不会再有状态栏更新
+
+        } catch (err) {
+          console.error('请求失败:', err);
+          if (!hasContentStarted) {
+            updateStatus('❌ ' + (err.message || '网络错误'));
+          } else {
+            appendError(err.message || '网络错误');
+          }
+        } finally {
+          sendBtn.disabled = false;
+          messageInput.disabled = false;
+          messageInput.focus();
+        }
+      }
+
+      // ---------- 绑定事件 ----------
+      sendBtn.addEventListener('click', sendMessage);
+      messageInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          sendMessage();
+        }
+      });
+
+      messageInput.focus();
+    })();
+  </script>
+</body>
+</html>

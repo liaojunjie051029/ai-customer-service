@@ -54,12 +54,13 @@ export class AiService implements OnModuleInit {
 
   // AI分析用户画像
   async getUserProfile(userId: string) {
-    const history = await this.prisma.chat.findMany({
+    const historylist = await this.prisma.chat.findMany({
       where: { userId: userId },
       select: { content: true, role: true },
       orderBy: { createdAt: 'desc' },
       take: 100, // 限制最多取 100 条，防止上下文过长
     });
+    const history = historylist.reverse();
 
     console.log(history);
 
@@ -209,13 +210,16 @@ export class AiService implements OnModuleInit {
     content: string,
   ) {
     try {
+      console.log(sessionId);
       // 1. 获取用户历史对话
-      const history = await this.prisma.chat.findMany({
+      const historylist = await this.prisma.chat.findMany({
         where: { sessionId: sessionId },
         select: { content: true, role: true },
         orderBy: { createdAt: 'desc' },
-        take: 50,
+        take: 30,
       });
+
+      const history = historylist.reverse();
 
       // 2.保存用户消息
       await this.prisma.chat.create({
@@ -302,7 +306,7 @@ export class AiService implements OnModuleInit {
         .replace('{{KNOWLEDGE}}', formatKnowledge(knowledge))
         .replace('{{PROFILE}}', formatProfile(profile));
 
-      console.log('systemPrompt', systemPrompt);
+      // console.log('systemPrompt', systemPrompt);
 
       // 7. 构建用户输入
       const messages: any[] = [
@@ -313,6 +317,7 @@ export class AiService implements OnModuleInit {
         })),
         { role: 'user', content: content },
       ];
+      console.log('messages', messages);
 
       // 8. 循环处理工具调用（核心改动）
       let maxIterations = 10; // 防止死循环
@@ -321,8 +326,12 @@ export class AiService implements OnModuleInit {
         maxIterations--;
         // ★ 第一次调用：不用流式，判断有没有工具调用
         subscriber.next({
-          data: JSON.stringify({ type: 'progress', text: '正在选择方法' }),
+          data: JSON.stringify({
+            type: 'progress',
+            text: '判断是否需要方法中...',
+          }),
         });
+        console.log('正在选择方法...');
         const response = await this.client.chat.completions.create({
           model: this.model,
           messages: messages,
@@ -336,21 +345,37 @@ export class AiService implements OnModuleInit {
         const aiMessage: {
           role: 'assistant';
           content: string;
+          tool_calls?: any[];
         } = {
           content: messageFromAPI.content || '',
           role: 'assistant',
+          tool_calls: messageFromAPI.tool_calls,
         };
+        console.log('messageFromAPI', messageFromAPI);
+        console.log('aiMessage', aiMessage);
 
         // ★ 如果没有工具调用，说明AI准备直接回答了
         if (!aiMessage.tool_calls || aiMessage.tool_calls.length === 0) {
           // 这时候用流式输出最终的回复
           subscriber.next({
-            data: JSON.stringify({ type: 'progress', text: '正在生成回答...' }),
+            data: JSON.stringify({
+              type: 'progress',
+              text: '无需方法调用,正在生成回答...',
+            }),
           });
+          console.log('无方法调用,正在生成回答...');
 
           // 把AI的回复加到消息列表
           messages.push(aiMessage);
 
+          if (messages[messages.length - 1].role === 'assistant') {
+            messages.push({
+              role: 'user',
+              content: `结合用户本轮提出的问题：'${content}',和上面方法调用的结果以及大模型的回答，如果没有调用方法也不要乱编造，检查并核实，并确保回复的答案与用户实际需求一致。在回复中，不要说通过检查核实什么的，你自己对上面的回复校验就行，你输出的内容应该聚焦在用户需求。`,
+            });
+          }
+
+          console.log('messages', messages);
           // 用流式输出最终回复
           const stream = await this.client.chat.completions.create({
             model: this.model,
@@ -362,7 +387,7 @@ export class AiService implements OnModuleInit {
           // 监听流式输出
           let fullReply = '';
           for await (const chunk of stream) {
-            const text = chunk.choices[0].delta?.content;
+            const text = chunk.choices[0]?.delta.content;
             if (text) {
               fullReply += text;
               subscriber.next({
