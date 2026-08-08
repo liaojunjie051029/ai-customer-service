@@ -1,5 +1,6 @@
-import { BadRequestException, Injectable, OnModuleInit } from '@nestjs/common';
+﻿import { BadRequestException, Injectable, OnModuleInit } from '@nestjs/common';
 import { PrismaService } from 'src/prisma/prisma.service';
+import { RedisService } from 'src/redis/redis.service';
 import { KnowledgeService } from 'src/knowledge/knowledge.service';
 import OpenAI from 'openai';
 import { Observable, Subscriber } from 'rxjs';
@@ -16,6 +17,7 @@ export class AiService implements OnModuleInit {
   constructor(
     private knowledgeService: KnowledgeService,
     private prisma: PrismaService,
+    private redis: RedisService,
   ) {
     // 用百炼的地址和 Key 初始化 OpenAI 客户端
     this.client = new OpenAI({
@@ -29,9 +31,41 @@ export class AiService implements OnModuleInit {
     try {
       this.baiduMcpClient = await createBaiduSearchMCP();
       console.log('本地工具列表:', tools);
+      // this.testRedis('cf76d3fb-6ead-4759-bdd1-bdbaa9cb928f', 'session_test4');
     } catch (error) {
       console.error('MCP 连接失败:', error);
     }
+  }
+
+  // redis测试
+  async testRedis(userId: string, sessionId: string) {
+    // const profile = await this.prisma.userProfile.findUnique({
+    //   where: { userId: userId },
+    // });
+    // // 整理数据
+    // const profileData = {
+    //   name: profile?.name || '暂无数据',
+    //   preferences: profile?.preferences || '暂无数据',
+    //   memories: profile?.memories || '暂无数据',
+    // };
+    // if (profile) {
+    //   await this.redis.setUserProfile(userId, profileData);
+    // }
+    // const res = await this.redis.getUserProfile(userId);
+    // console.log(profile, res);
+
+    // 获取聊天记录
+    const historylist = await this.prisma.chat.findMany({
+      where: { sessionId: sessionId },
+      select: { content: true, role: true },
+      orderBy: { createdAt: 'desc' },
+      take: 50,
+    });
+    const history = historylist.reverse();
+    console.log('数据库', history);
+    await this.redis.loadMessages(sessionId, history);
+    const messages = await this.redis.getMessages(sessionId);
+    console.log('redis', messages);
   }
 
   /**
@@ -212,21 +246,29 @@ export class AiService implements OnModuleInit {
     try {
       console.log(sessionId);
       // 1. 获取用户历史对话
-      const historylist = await this.prisma.chat.findMany({
-        where: { sessionId: sessionId },
-        select: { content: true, role: true },
-        orderBy: { createdAt: 'desc' },
-        take: 30,
-      });
+      let history = await this.redis.getMessages(sessionId);
+      if (!history) {
+        // 如果缓存中没有历史对话，
+        const historylist = await this.prisma.chat.findMany({
+          where: { sessionId: sessionId },
+          select: { content: true, role: true },
+          orderBy: { createdAt: 'desc' },
+          take: 50,
+        });
 
-      const history = historylist.reverse();
+        history = historylist.reverse();
+
+        await this.redis.loadMessages(sessionId, history);
+      }
 
       // 2.保存用户消息
       await this.prisma.chat.create({
         data: { content, role: 'user', sessionId, userId },
       });
+      //把这条数据推到缓存
+      await this.redis.pushMessage(sessionId, { role: 'user', content });
 
-      console.log('history', history);
+      // console.log('history', history);
       // 3. 获取知识库内容
       const knowledge = await this.knowledgeService.search(content);
       // 格式化知识库
@@ -242,9 +284,21 @@ export class AiService implements OnModuleInit {
 
       // console.log('knowledge', formatKnowledge(knowledge));
       // 4. 获取数据库用户画像
-      const profile = await this.prisma.userProfile.findUnique({
-        where: { userId: userId },
-      });
+      // 获取缓存中的用户画像
+      let profile = await this.redis.getUserProfile(userId);
+      if (!profile) {
+        const res = await this.prisma.userProfile.findUnique({
+          where: { userId: userId },
+        });
+        profile = {
+          name: res?.name || '暂无数据',
+          preferences: res?.preferences || '暂无数据',
+          memories: res?.memories || '暂无数据',
+        };
+        // 缓存用户画像
+        await this.redis.setUserProfile(userId, profile);
+      }
+
       // 格式化用户画像（将 preferences 和 memories 从字符串解析为对象）
       const formatProfile = (profile: any) => {
         if (!profile) return '（暂无用户画像）';
@@ -402,6 +456,11 @@ export class AiService implements OnModuleInit {
           // 保存完整回复
           await this.prisma.chat.create({
             data: { content: fullReply, role: 'assistant', sessionId, userId },
+          });
+          // 保存完整回复到Redis
+          await this.redis.pushMessage(sessionId, {
+            role: 'assistant',
+            content: fullReply,
           });
 
           break; // 跳出循环
