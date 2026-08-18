@@ -1,0 +1,1104 @@
+{
+  "openapi": "3.0.0",
+  "paths": {
+    "/knowledge/upload": {
+      "post": {
+        "operationId": "knowledgeController_upload",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KnowledgeDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "summary": "上传知识",
+        "tags": [
+          "知识库"
+        ]
+      }
+    },
+    "/knowledge/search": {
+      "post": {
+        "operationId": "knowledgeController_search",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KnowledgeSearchDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "summary": "搜索知识",
+        "tags": [
+          "知识库"
+        ]
+      }
+    },
+    "/users": {
+      "post": {
+        "operationId": "UserController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateUserDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "summary": "注册用户",
+        "tags": [
+          "用户"
+        ]
+      },
+      "get": {
+        "operationId": "UserController_findAll",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "获取所有用户",
+        "tags": [
+          "用户"
+        ]
+      }
+    },
+    "/users/profile": {
+      "get": {
+        "operationId": "UserController_getProfile",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "获取用户资料",
+        "tags": [
+          "用户"
+        ]
+      }
+    },
+    "/users/{id}": {
+      "get": {
+        "operationId": "UserController_findById",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "根据ID获取用户",
+        "tags": [
+          "用户"
+        ]
+      },
+      "put": {
+        "operationId": "UserController_update",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "更新用户",
+        "tags": [
+          "用户"
+        ]
+      },
+      "delete": {
+        "operationId": "UserController_delete",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "删除用户",
+        "tags": [
+          "用户"
+        ]
+      }
+    },
+    "/admins": {
+      "post": {
+        "operationId": "AdminController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateAdminDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "创建管理员",
+        "tags": [
+          "管理员"
+        ]
+      },
+      "get": {
+        "operationId": "AdminController_findAll",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "获取所有管理员",
+        "tags": [
+          "管理员"
+        ]
+      }
+    },
+    "/admins/{id}": {
+      "get": {
+        "operationId": "AdminController_findById",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "根据ID获取管理员",
+        "tags": [
+          "管理员"
+        ]
+      },
+      "delete": {
+        "operationId": "AdminController_delete",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "删除管理员",
+        "tags": [
+          "管理员"
+        ]
+      }
+    },
+    "/reports": {
+      "post": {
+        "operationId": "ReportController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateReportDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "创建报告",
+        "tags": [
+          "报告"
+        ]
+      },
+      "get": {
+        "operationId": "ReportController_findAll",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "获取所有报告",
+        "tags": [
+          "报告"
+        ]
+      }
+    },
+    "/reports/my": {
+      "get": {
+        "operationId": "ReportController_findMy",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "获取我的报告",
+        "tags": [
+          "报告"
+        ]
+      }
+    },
+    "/reports/{id}": {
+      "get": {
+        "operationId": "ReportController_findById",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "根据ID获取报告",
+        "tags": [
+          "报告"
+        ]
+      },
+      "put": {
+        "operationId": "ReportController_update",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "更新报告",
+        "tags": [
+          "报告"
+        ]
+      },
+      "delete": {
+        "operationId": "ReportController_delete",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "删除报告",
+        "tags": [
+          "报告"
+        ]
+      }
+    },
+    "/reports/user/{userId}": {
+      "get": {
+        "operationId": "ReportController_findByUserId",
+        "parameters": [
+          {
+            "name": "userId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "根据用户ID获取报告",
+        "tags": [
+          "报告"
+        ]
+      }
+    },
+    "/chats": {
+      "post": {
+        "operationId": "ChatController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateChatDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "发送消息",
+        "tags": [
+          "对话"
+        ]
+      },
+      "get": {
+        "operationId": "ChatController_findAll",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "获取所有消息(管理员)",
+        "tags": [
+          "对话"
+        ]
+      }
+    },
+    "/chats/my": {
+      "get": {
+        "operationId": "ChatController_findMy",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "获取我的聊天记录",
+        "tags": [
+          "对话"
+        ]
+      }
+    },
+    "/chats/user/{userId}": {
+      "get": {
+        "operationId": "ChatController_findByUserId",
+        "parameters": [
+          {
+            "name": "userId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "根据用户ID获取聊天记录（管理员）",
+        "tags": [
+          "对话"
+        ]
+      }
+    },
+    "/chats/session/{userId}": {
+      "get": {
+        "operationId": "ChatController_getUserSessions",
+        "parameters": [
+          {
+            "name": "userId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "根据用户ID获取会话列表",
+        "tags": [
+          "对话"
+        ]
+      }
+    },
+    "/chats/sessions/{sessionId}": {
+      "get": {
+        "operationId": "ChatController_getChatBySessionId",
+        "parameters": [
+          {
+            "name": "sessionId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "根据会话ID获取聊天记录",
+        "tags": [
+          "对话"
+        ]
+      }
+    },
+    "/chats/{id}": {
+      "delete": {
+        "operationId": "ChatController_delete",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "删除消息（管理员）",
+        "tags": [
+          "对话"
+        ]
+      }
+    },
+    "/auth/login": {
+      "post": {
+        "operationId": "AuthController_login",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "summary": "客户登录",
+        "tags": [
+          "认证"
+        ]
+      }
+    },
+    "/auth/admin/login": {
+      "post": {
+        "operationId": "AuthController_adminLogin",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "summary": "管理员登录",
+        "tags": [
+          "认证"
+        ]
+      }
+    },
+    "/ai/chat": {
+      "post": {
+        "operationId": "AiController_chat",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/chat"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "summary": "聊天",
+        "tags": [
+          "ai"
+        ]
+      }
+    },
+    "/ai/profile": {
+      "post": {
+        "operationId": "AiController_getProfile",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AiProfileDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "summary": "获取用户画像",
+        "tags": [
+          "ai"
+        ]
+      }
+    },
+    "/ai/stream": {
+      "post": {
+        "operationId": "AiController_stream",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AiDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "summary": "流式聊天",
+        "tags": [
+          "ai"
+        ]
+      }
+    },
+    "/ai/inputWithPicture": {
+      "post": {
+        "operationId": "AiController_inputWithPicture",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AiStreamDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "summary": "输入图片",
+        "tags": [
+          "ai"
+        ]
+      }
+    }
+  },
+  "info": {
+    "title": "AI 客服 Agent API",
+    "description": "智能客服系统接口文档",
+    "version": "1.0",
+    "contact": {}
+  },
+  "tags": [],
+  "servers": [],
+  "components": {
+    "securitySchemes": {
+      "bearer": {
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "type": "http"
+      }
+    },
+    "schemas": {
+      "KnowledgeDto": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "example": "这是一个知识库的标题"
+          },
+          "content": {
+            "type": "string",
+            "example": "这是一个知识库的内容"
+          }
+        },
+        "required": [
+          "title",
+          "content"
+        ]
+      },
+      "KnowledgeSearchDto": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "example": "搜索的关键词"
+          }
+        },
+        "required": [
+          "query"
+        ]
+      },
+      "CreateUserDto": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string",
+            "example": "test@example.com"
+          },
+          "password": {
+            "type": "string",
+            "example": "123456"
+          },
+          "name": {
+            "type": "string",
+            "example": "张三"
+          },
+          "phone": {
+            "type": "string",
+            "example": "13800138000"
+          }
+        },
+        "required": [
+          "email",
+          "password",
+          "name"
+        ]
+      },
+      "CreateAdminDto": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string",
+            "example": "admin@company.com"
+          },
+          "password": {
+            "type": "string",
+            "example": "admin123"
+          },
+          "name": {
+            "type": "string",
+            "example": "管理员"
+          },
+          "role": {
+            "type": "string",
+            "example": "admin",
+            "enum": [
+              "admin",
+              "superadmin"
+            ]
+          }
+        },
+        "required": [
+          "email",
+          "password",
+          "name"
+        ]
+      },
+      "CreateReportDto": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "string",
+            "example": "user-uuid-here"
+          },
+          "summary": {
+            "type": "string",
+            "example": "客户对A产品感兴趣"
+          },
+          "needs": {
+            "type": "object",
+            "example": {
+              "want": "便宜",
+              "need": "功能全面"
+            }
+          },
+          "psychology": {
+            "type": "object",
+            "example": {
+              "sensitivity": "high",
+              "preference": "quality"
+            }
+          },
+          "interestLevel": {
+            "type": "string",
+            "example": "high",
+            "enum": [
+              "high",
+              "medium",
+              "low"
+            ]
+          },
+          "recommendProducts": {
+            "type": "object",
+            "example": [
+              "产品A",
+              "产品B"
+            ]
+          },
+          "score": {
+            "type": "number",
+            "example": 75
+          }
+        },
+        "required": [
+          "userId"
+        ]
+      },
+      "CreateChatDto": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "string",
+            "example": "user-uuid-here"
+          },
+          "role": {
+            "type": "string",
+            "example": "user",
+            "enum": [
+              "user",
+              "assistant",
+              "system"
+            ]
+          },
+          "sessionId": {
+            "type": "string",
+            "example": "session-uuid-here"
+          },
+          "content": {
+            "type": "string",
+            "example": "你们有什么产品？"
+          }
+        },
+        "required": [
+          "userId",
+          "role",
+          "sessionId",
+          "content"
+        ]
+      },
+      "LoginDto": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string",
+            "example": "test@example.com"
+          },
+          "password": {
+            "type": "string",
+            "example": "123456"
+          }
+        },
+        "required": [
+          "email",
+          "password"
+        ]
+      },
+      "chat": {
+        "type": "object",
+        "properties": {
+          "content": {
+            "type": "string",
+            "description": "用户输入的文本",
+            "example": "你好"
+          }
+        },
+        "required": [
+          "content"
+        ]
+      },
+      "AiProfileDto": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "string",
+            "description": "用户ID",
+            "example": "1"
+          }
+        },
+        "required": [
+          "userId"
+        ]
+      },
+      "AiDto": {
+        "type": "object",
+        "properties": {
+          "content": {
+            "type": "string",
+            "description": "用户输入的文本",
+            "example": "你好"
+          },
+          "userId": {
+            "type": "string",
+            "description": "用户ID",
+            "example": "1"
+          },
+          "sessionId": {
+            "type": "string",
+            "description": "会话ID",
+            "example": "1"
+          }
+        },
+        "required": [
+          "content",
+          "userId",
+          "sessionId"
+        ]
+      },
+      "AiStreamDto": {
+        "type": "object",
+        "properties": {
+          "content": {
+            "type": "string",
+            "description": "用户输入的文本",
+            "example": "你好"
+          },
+          "userId": {
+            "type": "string",
+            "description": "用户ID",
+            "example": "1"
+          },
+          "sessionId": {
+            "type": "string",
+            "description": "会话ID",
+            "example": "1"
+          },
+          "imageUrl": {
+            "type": "string",
+            "description": "图片URL",
+            "example": "https://example.com/image.png"
+          }
+        },
+        "required": [
+          "content",
+          "userId",
+          "sessionId",
+          "imageUrl"
+        ]
+      }
+    }
+  }
+}

@@ -6,15 +6,22 @@ import OpenAI from 'openai';
 @Injectable()
 export class KnowledgeService implements OnModuleInit {
   private client!: any;
-  private collectionName = 'knowledge_1';
+  private collectionName = 'knowledge_text';
+  private collectionName1 = 'knowledge_image';
   private embeddingModel: string;
   private openai: OpenAI;
+  private openaitest: OpenAI;
   // logger是用于记录日志的工具，KnowledgeService.name是当前类的名称
   private logger = new Logger(KnowledgeService.name);
   constructor() {
     this.openai = new OpenAI({
       apiKey: process.env.OPENAI_API_KEY,
       baseURL: process.env.LLM_BASE_URL,
+    });
+    this.openaitest = new OpenAI({
+      apiKey:
+        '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',
+      baseURL: 'https://openrouter.ai/api/v1',
     });
     this.embeddingModel = process.env.EMBEDDING_MODEL as string;
   }
@@ -26,7 +33,10 @@ export class KnowledgeService implements OnModuleInit {
     const exists = collections.collections.some(
       (collection) => collection.name === this.collectionName,
     );
-    if (!exists) {
+    const exists1 = collections.collections.some(
+      (collection) => collection.name === this.collectionName1,
+    );
+    if (!exists || !exists1) {
       // 创建向量集合
       await this.client.createCollection(this.collectionName, {
         vectors: {
@@ -34,9 +44,21 @@ export class KnowledgeService implements OnModuleInit {
           distance: 'Cosine',
         },
       });
-      this.logger.log(`向量集合${this.collectionName}创建成功`);
+      this.logger.log(
+        `向量集合${this.collectionName}，${this.collectionName1}创建成功`,
+      );
     }
     this.logger.log(`向量集合${this.collectionName}连接成功`);
+    this.logger.log(`向量集合${this.collectionName1}连接成功`);
+    // await this.searchImage(
+    //   '这是什么',
+    //   'https://pic1.imgdb.cn/i/0346rEch5Z9cLxNW4wPTgN.jpg',
+    // );
+    // const res = await this.mergeEmbedding(
+    //   '这是什么',
+    //   'https://pic1.imgdb.cn/i/0346rEch5Z9cLxNW4wPTgN.jpg',
+    // );
+    // this.logger.log(res);
   }
 
   // 上传文本的流程: 1.文本分割 2.按文本块向量化 3.把文本块转为MD5 4.把文本块的向量和MD5存入向量库
@@ -71,6 +93,21 @@ export class KnowledgeService implements OnModuleInit {
     return { message: `上传成功，共 ${chunks.length} 个片段`, res };
   }
 
+  // 上传图片的流程: 1.图片转为向量 2.把向量和图片的MD5存入向量库
+  async uploadImage(imageUrl: string, description: string) {
+    const imageVector = await this.mergeEmbedding(description, imageUrl);
+    const res = await this.client.upsert(this.collectionName, {
+      points: [
+        {
+          id: this.getImageMD5(imageUrl),
+          vector: imageVector,
+          payload: { description, imageUrl },
+        },
+      ],
+    });
+    console.log(`上传成功`, res);
+    return { message: `上传成功`, res };
+  }
   // 文本分割
   splitText(text: string, chunksize = 500, overlap = 50): string[] {
     const chunks: string[] = [];
@@ -105,10 +142,34 @@ export class KnowledgeService implements OnModuleInit {
     });
     return response.data[0].embedding;
   }
-
+  // 对图片取向量
+  async mergeEmbedding(text: string, imageUrl: string) {
+    const response = await this.openaitest.embeddings.create({
+      model: 'nvidia/llama-nemotron-embed-vl-1b-v2:free',
+      input: [
+        {
+          content: [
+            // { type: 'text', text: text },
+            {
+              type: 'image_url',
+              image_url: { url: imageUrl },
+            },
+          ],
+        },
+      ] as unknown as string[],
+      encoding_format: 'float', // 输出向量的格式
+      dimensions: 1024, // 输出向量的维度
+    });
+    // console.log('mergeEmbedding', response.data[0].embedding);
+    return response.data[0].embedding;
+  }
   // 对文字取 MD5， 作为 Qdrant 的唯一 ID
   getMD5(text: string): string {
     return createHash('md5').update(text).digest('hex');
+  }
+  // 对图片取 MD5 哈希，作为 Qdrant 的唯一 ID
+  getImageMD5(imageUrl: string): string {
+    return createHash('md5').update(imageUrl).digest('hex');
   }
 
   // 问题匹配向量库
@@ -122,6 +183,40 @@ export class KnowledgeService implements OnModuleInit {
       limit,
       withPayload: true,
     });
+    return res;
+  }
+
+  // 图片匹配向量库 并初步调用文本向量匹配检索知识库
+  async searchImage(query: string, imageUrl: string, limit = 3) {
+    // 1.把用户问题和图片向量化
+    const queryVector = await this.mergeEmbedding(query, imageUrl);
+
+    // 2. 去 Qdrant 搜最相似的
+    const results = await this.client.search(this.collectionName1, {
+      vector: queryVector,
+      limit: limit,
+      with_payload: true, // 把 payload（原文）也返回
+    });
+    // console.log('results: ', results);
+    // console.log(results.filter((r) => r.score > 0.7));
+    const imageInfo = results.filter((r) => r.score > 0.7);
+
+    if (imageInfo.length === 0) {
+      return '图片未找到相关知识，请重新上传图片。';
+    }
+
+    // 把列表转为字符串
+    const inputquery =
+      `用户问题是： ${query}  | 用户上传的图片信息为： ` +
+      imageInfo.map(
+        (r, i) =>
+          `[资料${i + 1}] ${r.payload.description} 图片链接为： ${r.payload.imageUrl} 置信度为： ${r.score}`,
+      );
+    // console.log(inputquery);
+
+    // 调用文本向量匹配检索知识库
+    const res = await this.search(inputquery);
+    // console.log(' res: ', res);
     return res;
   }
 }

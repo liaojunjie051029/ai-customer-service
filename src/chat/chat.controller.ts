@@ -54,6 +54,24 @@ export class ChatController {
     return this.chatService.findByUserId(userId);
   }
 
+  @Get('session/:userId')
+  @UseGuards(AuthGuard('jwt'))
+  @ApiBearerAuth()
+  @ApiOperation({ summary: '根据用户ID获取会话列表' })
+  getUserSessions(@Param('userId') userId: string) {
+    console.log(userId);
+    return this.chatService.getUserSessions(userId);
+  }
+
+  @Get('sessions/:sessionId')
+  @UseGuards(AuthGuard('jwt'))
+  @ApiBearerAuth()
+  @ApiOperation({ summary: '根据会话ID获取聊天记录' })
+  getChatBySessionId(@Param('sessionId') sessionId: string) {
+    console.log(sessionId);
+    return this.chatService.findBySessionId(sessionId);
+  }
+
   @Delete(':id')
   @UseGuards(AuthGuard('jwt'), RolesGuard)
   @Roles('admin')

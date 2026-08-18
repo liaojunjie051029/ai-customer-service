@@ -9,9 +9,17 @@ import { AuthModule } from './auth/auth.module';
 import { KnowledgeModule } from './knowledge/knowledge.module';
 import { AiModule } from './ai/ai.module';
 import { RedisModule } from './redis/redis.module';
+import { ServeStaticModule } from '@nestjs/serve-static';
+import { join } from 'path';
+
+console.log(process.cwd());
 
 @Module({
   imports: [
+    ServeStaticModule.forRoot({
+      rootPath: join(process.cwd(), 'public'),
+      // serveRoot: '/static',
+    }),
     ConfigModule.forRoot({ isGlobal: true }),
     RedisModule,
     KnowledgeModule,

@@ -3,6 +3,7 @@ import { NestFactory } from '@nestjs/core';
 import { ValidationPipe } from '@nestjs/common';
 import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
 import { AppModule } from './app.module';
+import * as fs from 'fs';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
@@ -12,6 +13,8 @@ async function bootstrap() {
   app.useGlobalPipes(new ValidationPipe({ whitelist: true }));
   // 1. 开启跨域，前端能正常调接口
   app.enableCors();
+  // 静态文件服务
+  // app.useStaticAssets(path.join(__dirname, '..', 'public'));
   // 生产推荐：只允许指定域名访问，更安全
   // app.enableCors({
   //   origin: ["https://你的前端域名"],
@@ -26,6 +29,10 @@ async function bootstrap() {
     .build();
   const document = SwaggerModule.createDocument(app, config);
   SwaggerModule.setup('api-docs', app, document);
+
+  // ✨ 写入 openapi.json 文件（方便前端使用）
+  fs.writeFileSync('./openapi.json', JSON.stringify(document, null, 2));
+  console.log('✅ OpenAPI 规范已导出至 openapi.json');
 
   await app.listen(3000);
   console.log('服务启动: http://localhost:3000');
