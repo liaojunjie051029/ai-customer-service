@@ -10,6 +10,7 @@ import { KnowledgeModule } from './knowledge/knowledge.module';
 import { AiModule } from './ai/ai.module';
 import { RedisModule } from './redis/redis.module';
 import { ServeStaticModule } from '@nestjs/serve-static';
+import { OssModule } from './oss/oss.module';
 import { join } from 'path';
 
 console.log(process.cwd());
@@ -30,6 +31,7 @@ console.log(process.cwd());
     ChatModule,
     AuthModule,
     AiModule,
+    OssModule,
   ],
 })
 export class AppModule {}

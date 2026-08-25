@@ -5,34 +5,151 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>AI 图片问答测试</title>
     <style>
-      * { margin: 0; padding: 0; box-sizing: border-box; }
-      body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #f5f5f5; padding: 20px; }
-      .container { max-width: 700px; margin: 0 auto; }
-      h1 { text-align: center; margin-bottom: 20px; color: #333; }
-      .form-group { margin-bottom: 15px; }
-      label { display: block; margin-bottom: 5px; font-weight: 600; color: #555; }
-      input, textarea { width: 100%; padding: 10px; border: 1px solid #ddd; border-radius: 6px; font-size: 14px; }
-      textarea { resize: vertical; min-height: 60px; }
-      .preview { margin-top: 10px; max-width: 300px; border-radius: 6px; display: none; }
-      button { width: 100%; padding: 12px; background: #4f46e5; color: #fff; border: none; border-radius: 6px; font-size: 16px; cursor: pointer; margin-top: 10px; }
-      button:hover { background: #4338ca; }
-      button:disabled { background: #a5a5a5; cursor: not-allowed; }
-      #output { margin-top: 20px; background: #fff; border: 1px solid #ddd; border-radius: 6px; padding: 15px; min-height: 100px; font-size: 14px; line-height: 1.8; }
-      .status { margin-top: 10px; color: #888; font-size: 13px; }
-      .event-tag { display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 12px; margin-right: 6px; }
-      .tag-progress { background: #dbeafe; color: #1d4ed8; }
-      .tag-tool { background: #fef3c7; color: #b45309; }
-      .tag-tool_result { background: #d1fae5; color: #065f46; }
-      .tag-content { background: #f3f4f6; color: #374151; }
-      .tag-done { background: #e0e7ff; color: #4338ca; }
-      .tag-error { background: #fee2e2; color: #dc2626; }
+      * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+      }
+      body {
+        font-family:
+          -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+        background: #f5f5f5;
+        padding: 20px;
+      }
+      .container {
+        max-width: 700px;
+        margin: 0 auto;
+      }
+      h1 {
+        text-align: center;
+        margin-bottom: 20px;
+        color: #333;
+      }
+      .form-group {
+        margin-bottom: 15px;
+      }
+      label {
+        display: block;
+        margin-bottom: 5px;
+        font-weight: 600;
+        color: #555;
+      }
+      input,
+      textarea {
+        width: 100%;
+        padding: 10px;
+        border: 1px solid #ddd;
+        border-radius: 6px;
+        font-size: 14px;
+      }
+      textarea {
+        resize: vertical;
+        min-height: 60px;
+      }
+      .preview {
+        margin-top: 10px;
+        max-width: 300px;
+        border-radius: 6px;
+        display: none;
+      }
+      button {
+        width: 100%;
+        padding: 12px;
+        background: #4f46e5;
+        color: #fff;
+        border: none;
+        border-radius: 6px;
+        font-size: 16px;
+        cursor: pointer;
+        margin-top: 10px;
+      }
+      button:hover {
+        background: #4338ca;
+      }
+      button:disabled {
+        background: #a5a5a5;
+        cursor: not-allowed;
+      }
+      #output {
+        margin-top: 20px;
+        background: #fff;
+        border: 1px solid #ddd;
+        border-radius: 6px;
+        padding: 15px;
+        min-height: 100px;
+        font-size: 14px;
+        line-height: 1.8;
+      }
+      .status {
+        margin-top: 10px;
+        color: #888;
+        font-size: 13px;
+      }
+      .event-tag {
+        display: inline-block;
+        padding: 2px 8px;
+        border-radius: 4px;
+        font-size: 12px;
+        margin-right: 6px;
+      }
+      .tag-progress {
+        background: #dbeafe;
+        color: #1d4ed8;
+      }
+      .tag-tool {
+        background: #fef3c7;
+        color: #b45309;
+      }
+      .tag-tool_result {
+        background: #d1fae5;
+        color: #065f46;
+      }
+      .tag-content {
+        background: #f3f4f6;
+        color: #374151;
+      }
+      .tag-done {
+        background: #e0e7ff;
+        color: #4338ca;
+      }
+      .tag-error {
+        background: #fee2e2;
+        color: #dc2626;
+      }
 
       /* 媒体样式 */
-      .msg-image { max-width: 100%; max-height: 300px; border-radius: 8px; margin: 8px 4px; cursor: pointer; }
-      .msg-video { max-width: 100%; max-height: 300px; border-radius: 8px; margin: 8px 0; }
-      .msg-doc { display: inline-flex; align-items: center; gap: 6px; padding: 6px 14px; background: #eef2ff; color: #4338ca; border: 1px solid #c7d2fe; border-radius: 6px; text-decoration: none; margin: 4px 2px; font-size: 14px; }
-      .msg-doc:hover { background: #e0e7ff; }
-      .msg-doc::before { content: ''; }
+      .msg-image {
+        max-width: 100%;
+        max-height: 300px;
+        border-radius: 8px;
+        margin: 8px 4px;
+        cursor: pointer;
+      }
+      .msg-video {
+        max-width: 100%;
+        max-height: 300px;
+        border-radius: 8px;
+        margin: 8px 0;
+      }
+      .msg-doc {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 6px 14px;
+        background: #eef2ff;
+        color: #4338ca;
+        border: 1px solid #c7d2fe;
+        border-radius: 6px;
+        text-decoration: none;
+        margin: 4px 2px;
+        font-size: 14px;
+      }
+      .msg-doc:hover {
+        background: #e0e7ff;
+      }
+      .msg-doc::before {
+        content: '';
+      }
     </style>
   </head>
   <body>
@@ -41,18 +158,29 @@
 
       <div class="form-group">
         <label>用户 ID</label>
-        <input type="text" id="userId" placeholder="输入用户 UUID" value="cf76d3fb-6ead-4759-bdd1-bdbaa9cb928f" />
+        <input
+          type="text"
+          id="userId"
+          placeholder="输入用户 UUID"
+          value="cf76d3fb-6ead-4759-bdd1-bdbaa9cb928f"
+        />
       </div>
 
       <div class="form-group">
         <label>问题</label>
-        <textarea id="question" placeholder="输入你的问题">这个产品怎么使用？</textarea>
+        <textarea id="question" placeholder="输入你的问题">
+这个产品怎么使用？</textarea>
       </div>
 
       <div class="form-group">
         <label>图片</label>
         <input type="file" id="imageFile" accept="image/*" />
-        <input type="text" id="imageUrl" placeholder="或直接输入图片 URL" style="margin-top: 8px" />
+        <input
+          type="text"
+          id="imageUrl"
+          placeholder="或直接输入图片 URL"
+          style="margin-top: 8px"
+        />
         <img id="preview" class="preview" alt="预览" />
       </div>
 
@@ -68,10 +196,18 @@
 
       fileInput.addEventListener('change', () => {
         const file = fileInput.files[0];
-        if (file) { preview.src = URL.createObjectURL(file); preview.style.display = 'block'; urlInput.value = ''; }
+        if (file) {
+          preview.src = URL.createObjectURL(file);
+          preview.style.display = 'block';
+          urlInput.value = '';
+        }
       });
       urlInput.addEventListener('input', () => {
-        if (urlInput.value) { preview.src = urlInput.value; preview.style.display = 'block'; fileInput.value = ''; }
+        if (urlInput.value) {
+          preview.src = urlInput.value;
+          preview.style.display = 'block';
+          fileInput.value = '';
+        }
       });
 
       function getImageUrl() {
@@ -116,19 +252,33 @@
 
         // [IMAGE:url1,url2,...] → 图片
         html = html.replace(/\[IMAGE:([^\]]+)\]/g, (_, urls) => {
-          return urls.split(',').map(u =>
-            '<img class="msg-image" src="' + u.trim() + '" onclick="window.open(this.src)" />'
-          ).join('');
+          return urls
+            .split(',')
+            .map(
+              (u) =>
+                '<img class="msg-image" src="' +
+                u.trim() +
+                '" onclick="window.open(this.src)" />',
+            )
+            .join('');
         });
 
         // [VIDEO:url] → 视频
         html = html.replace(/\[VIDEO:([^\]]+)\]/g, (_, url) => {
-          return '<video class="msg-video" controls src="' + url.trim() + '"></video>';
+          return (
+            '<video class="msg-video" controls src="' +
+            url.trim() +
+            '"></video>'
+          );
         });
 
         // [DOC:url] → 可点击链接
         html = html.replace(/\[DOC:([^\]]+)\]/g, (_, url) => {
-          return '<a class="msg-doc" href="' + url.trim() + '" target="_blank">📄 查看文档</a>';
+          return (
+            '<a class="msg-doc" href="' +
+            url.trim() +
+            '" target="_blank">📄 查看文档</a>'
+          );
         });
 
         return html;
@@ -139,8 +289,14 @@
         const question = document.getElementById('question').value.trim();
         const imageUrl = await getImageUrl();
 
-        if (!userId || !question) { alert('请填写用户 ID 和问题'); return; }
-        if (!imageUrl) { alert('请上传图片或输入图片 URL'); return; }
+        if (!userId || !question) {
+          alert('请填写用户 ID 和问题');
+          return;
+        }
+        if (!imageUrl) {
+          alert('请上传图片或输入图片 URL');
+          return;
+        }
 
         const btn = document.getElementById('btn');
         const output = document.getElementById('output');
@@ -155,7 +311,12 @@
           const res = await fetch('http://localhost:3000/ai/inputWithPicture', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ userId, sessionId: '1', content: question, imageUrl }),
+            body: JSON.stringify({
+              userId,
+              sessionId: '1',
+              content: question,
+              imageUrl,
+            }),
           });
 
           const reader = res.body.getReader();
@@ -174,7 +335,11 @@
               const raw = line.slice(6).trim();
               if (!raw) continue;
               let parsed;
-              try { parsed = JSON.parse(raw); } catch { continue; }
+              try {
+                parsed = JSON.parse(raw);
+              } catch {
+                continue;
+              }
 
               const type = parsed.type || 'unknown';
               const text = parsed.text || '';
@@ -183,7 +348,16 @@
                 appendContent(text);
               } else {
                 const tag = document.createElement('div');
-                tag.innerHTML = '<span class="event-tag tag-' + type + '">' + type + '</span> ' + text.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+                tag.innerHTML =
+                  '<span class="event-tag tag-' +
+                  type +
+                  '">' +
+                  type +
+                  '</span> ' +
+                  text
+                    .replace(/&/g, '&amp;')
+                    .replace(/</g, '&lt;')
+                    .replace(/>/g, '&gt;');
                 output.insertBefore(tag, output.querySelector('.content-area'));
               }
               output.scrollTop = output.scrollHeight;
@@ -191,7 +365,13 @@
           }
           status.textContent = '完成';
         } catch (err) {
-          output.innerHTML += '<div><span class="event-tag tag-error">error</span> ' + err.message.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;') + '</div>';
+          output.innerHTML +=
+            '<div><span class="event-tag tag-error">error</span> ' +
+            err.message
+              .replace(/&/g, '&amp;')
+              .replace(/</g, '&lt;')
+              .replace(/>/g, '&gt;') +
+            '</div>';
           status.textContent = '出错';
         } finally {
           btn.disabled = false;

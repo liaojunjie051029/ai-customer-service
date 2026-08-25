@@ -556,7 +556,219 @@ export class AiService implements OnModuleInit {
     question: string,
     imageUrl: string,
   ) {
-    console.log('进入了函数');
+    try {
+      console.log(sessionId);
+      // 1. 获取用户历史对话
+      let history = await this.redis.getMessages(sessionId);
+      if (!history) {
+        // 如果缓存中没有历史对话，
+        const historylist = await this.prisma.chat.findMany({
+          where: { sessionId: sessionId },
+          select: { content: true, role: true },
+          orderBy: { createdAt: 'desc' },
+          take: 50,
+        });
+
+        history = historylist.reverse();
+
+        await this.redis.loadMessages(sessionId, history);
+      }
+
+      // 2.保存用户消息
+      await this.prisma.chat.create({
+        data: {
+          content: question,
+          role: 'user',
+          sessionId,
+          userId,
+          imgUrl: imageUrl,
+        },
+      });
+      //把这条数据推到缓存
+      await this.redis.pushMessage(sessionId, {
+        role: 'user',
+        content: question,
+      });
+
+      // 3. 获取知识库内容
+      const info = (await this.knowledgeService.searchImage(
+        question,
+        imageUrl,
+      )) as any[];
+      console.log('info', info);
+      if (info[0] === '图片未找到相关知识，请重新上传图片。') {
+        subscriber.next({
+          data: JSON.stringify({
+            type: 'error',
+            text: info,
+          }),
+        });
+        subscriber.complete();
+      }
+      const infoText = info
+        .map(
+          (item, i) =>
+            `资料[${i + 1}]: ${item.payload.title}, ` + item.payload.content,
+        )
+        .join('\n');
+
+      // 合并的一步：分析需求 + 选择工具
+      const prompt = `你是智能产品助手，根据用户问题和知识库信息，直接调用合适的工具。
+
+                    ## 知识库信息
+                    ${infoText}
+
+                    ## 可用工具
+                    - local_get_product_info：获取产品信息，返回产品信息的网络链接
+                      - productId: 产品编号
+                      - fileType: image|video|document|all
+                      - category: introduction|tutorial|notes|troubleshooting
+                    - local_get_url：根据文件路径，获取该文件的有时效的网络地址
+                      - storagePath: 文件路径
+                      输出格式为{
+                                  "url": "...",
+                                  "expiresIn": 300
+                                }
+
+                    ## 规则
+                    1. 从问题中提取产品编号
+                    2. 根据问题意图选择fileType
+                    3. 根据内容类型选择category
+                    4. 直接调用工具，不要输出文字
+                    5. 得到了文件路径（storagePath）以后，必须要调用local_get_url工具
+
+                    现在处理用户问题：${question}`;
+
+      console.log('prompt:', prompt);
+
+      const messages: any[] = [{ role: 'user', content: prompt }];
+      subscriber.next({
+        data: JSON.stringify({
+          type: 'progress',
+          text: '正在分析用户需求',
+        }),
+      });
+      let result = await this.client.chat.completions.create({
+        model: this.model,
+        messages,
+        tools: tools,
+        tool_choice: 'auto',
+        stream: false, // ← 关键：开启流式
+      });
+
+      console.log('第一次大模型调用结果:', result.choices[0].message);
+      console.log('工具调用列表:', result.choices[0].message.tool_calls);
+
+      let aiMessage = result.choices[0].message;
+      let maxcount = 10;
+
+      // 判断要不要调用工具
+      while (aiMessage.tool_calls && maxcount > 0) {
+        maxcount--;
+        console.log(`\n--- 第 ${10 - maxcount} 轮工具调用 ---`);
+        messages.push(aiMessage);
+
+        for (const toolCall of aiMessage.tool_calls) {
+          if (toolCall.type === 'function') {
+            let res;
+            subscriber.next({
+              data: JSON.stringify({
+                type: 'tool',
+                text: `正在调用: ${toolCall.function.name}`,
+              }),
+            });
+            res = await executeTool(
+              toolCall.function.name,
+              JSON.parse(toolCall.function.arguments),
+            );
+            res = { content: res };
+            messages.push({
+              role: 'tool',
+              tool_call_id: toolCall.id,
+              content: JSON.stringify(res.content),
+            });
+            console.log('工具调用结果:', res);
+            subscriber.next({
+              data: JSON.stringify({
+                type: 'tool_result',
+                text: `${toolCall.function.name} 执行完成`,
+              }),
+            });
+          }
+        }
+
+        result = await this.client.chat.completions.create({
+          model: this.model,
+          messages,
+          tools: tools,
+          tool_choice: 'auto',
+        });
+
+        aiMessage = result.choices[0].message;
+        console.log('aimessage', aiMessage);
+      }
+
+      subscriber.next({
+        data: JSON.stringify({
+          type: 'progress',
+          text: '正在生成最终回答',
+        }),
+      });
+
+      // 检查回答是否符合要求
+      messages.push({
+        role: 'system',
+        content: `请根据以上工具调用结果，生成最终回答。
+
+          回答规则：
+          1. 图片链接格式：[IMAGE:url1,url2]
+          2. 视频链接格式：[VIDEO:url]
+          3. 文档链接格式：[DOC:url]
+          4. 文本内容正常输出
+          5. 语言简洁明了，结构清晰
+          6. 直接给出回答，不要提及工具调用过程
+          7. 先输出纯文本，再输出图片、视频、文档链接`,
+      });
+
+      // 流式输出最终回答
+      const finalStream = await this.client.chat.completions.create({
+        model: this.model,
+        messages,
+        stream: true,
+      });
+
+      let fullAnswer = '';
+
+      for await (const chunk of finalStream) {
+        const content = chunk.choices?.[0]?.delta?.content;
+        if (content) {
+          fullAnswer += content;
+          console.log('最终回答:', content);
+          subscriber.next({
+            data: JSON.stringify({
+              type: 'content',
+              text: content,
+            }),
+          });
+        }
+      }
+
+      // 保存完整回复
+      await this.prisma.chat.create({
+        data: { content: fullAnswer, role: 'assistant', sessionId, userId },
+      });
+      // 保存完整回复到Redis
+      await this.redis.pushMessage(sessionId, {
+        role: 'assistant',
+        content: fullAnswer,
+      });
+      subscriber.next({ data: JSON.stringify({ type: 'done', text: '' }) });
+      subscriber.complete();
+    } catch (error) {
+      console.error('Error:', error);
+      subscriber.error(error);
+    }
+
     // const searchResult = await this.knowledgeService.searchImage(
     //   question,
     //   imageUrl,
@@ -569,149 +781,7 @@ export class AiService implements OnModuleInit {
     //       .map((item, i) => `资料[${i + 1}]: ${item.title}, ` + item.content)
     //       .join('\n')
     //   : searchResult;
-    const info = (await this.knowledgeService.searchImage(
-      question,
-      imageUrl,
-    )) as any[];
-    console.log('info', info);
-    const infoText = info
-      .map(
-        (item, i) =>
-          `资料[${i + 1}]: ${item.payload.title}, ` + item.payload.content,
-      )
-      .join('\n');
 
-    // 合并的一步：分析需求 + 选择工具
-    const prompt = `你是智能产品助手，根据用户问题和知识库信息，直接调用合适的工具。
-
-                    ## 知识库信息
-                    ${infoText}
-
-                    ## 可用工具
-                    - local_get_product_info：获取产品信息，返回产品信息的网络链接
-                      - productId: 产品编号
-                      - outputType: image|video|document|all
-                      - demandType: product_intro|usage_tutorial|precautions|troubleshooting|technical_specs|comparison|maintenance|safety_guide
-
-                    ## 规则
-                    1. 从问题中提取产品编号
-                    2. 根据问题意图选择demandType
-                    3. 根据内容类型选择outputType
-                    4. 直接调用工具，不要输出文字
-
-                    现在处理用户问题：${question}`;
-
-    console.log('prompt:', prompt);
-
-    const messages: any[] = [{ role: 'user', content: prompt }];
-    subscriber.next({
-      data: JSON.stringify({
-        type: 'progress',
-        text: '正在分析用户需求',
-      }),
-    });
-    let result = await this.client.chat.completions.create({
-      model: this.model,
-      messages,
-      tools: tools,
-      tool_choice: 'auto',
-      stream: false, // ← 关键：开启流式
-    });
-
-    console.log('第一次大模型调用结果:', result.choices[0].message);
-    console.log('工具调用列表:', result.choices[0].message.tool_calls);
-
-    let aiMessage = result.choices[0].message;
-    let maxcount = 10;
-
-    // 判断要不要调用工具
-    while (aiMessage.tool_calls && maxcount > 0) {
-      maxcount--;
-      console.log(`\n--- 第 ${10 - maxcount} 轮工具调用 ---`);
-      messages.push(aiMessage);
-
-      for (const toolCall of aiMessage.tool_calls) {
-        if (toolCall.type === 'function') {
-          let res;
-          subscriber.next({
-            data: JSON.stringify({
-              type: 'tool',
-              text: `正在调用: ${toolCall.function.name}`,
-            }),
-          });
-          res = await executeTool(
-            toolCall.function.name,
-            JSON.parse(toolCall.function.arguments),
-          );
-          res = { content: res };
-          messages.push({
-            role: 'tool',
-            tool_call_id: toolCall.id,
-            content: JSON.stringify(res.content),
-          });
-          console.log('工具调用结果:', res);
-          subscriber.next({
-            data: JSON.stringify({
-              type: 'tool_result',
-              text: `${toolCall.function.name} 执行完成`,
-            }),
-          });
-        }
-      }
-
-      result = await this.client.chat.completions.create({
-        model: this.model,
-        messages,
-        tools: tools,
-        tool_choice: 'auto',
-      });
-
-      aiMessage = result.choices[0].message;
-      console.log('aimessage', aiMessage);
-    }
-
-    subscriber.next({
-      data: JSON.stringify({
-        type: 'progress',
-        text: '正在生成最终回答',
-      }),
-    });
-
-    // 检查回答是否符合要求
-    messages.push({
-      role: 'system',
-      content: `请根据以上工具调用结果，生成最终回答。
-
-          回答规则：
-          1. 图片链接格式：[IMAGE:url1,url2]
-          2. 视频链接格式：[VIDEO:url]
-          3. 文档链接格式：[DOC:url]
-          4. 文本内容正常输出
-          5. 语言简洁明了，结构清晰
-          6. 直接给出回答，不要提及工具调用过程`,
-    });
-
-    // 流式输出最终回答
-    const finalStream = await this.client.chat.completions.create({
-      model: this.model,
-      messages,
-      stream: true,
-    });
-
-    for await (const chunk of finalStream) {
-      const content = chunk.choices?.[0]?.delta?.content;
-      if (content) {
-        console.log('最终回答:', content);
-        subscriber.next({
-          data: JSON.stringify({
-            type: 'content',
-            text: content,
-          }),
-        });
-      }
-    }
-    subscriber.next({ data: JSON.stringify({ type: 'done', text: '' }) });
-    subscriber.complete();
     // return result.choices[0].message;
   }
 }

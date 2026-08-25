@@ -47,6 +47,7 @@ model Chat {
   userId    String
   sessionId String
   user      User     @relation(fields: [userId], references: [id])
+  imgUrl    String?
   role      String
   content   String
   createdAt DateTime @default(now())
@@ -62,4 +63,21 @@ model UserProfile {
   preferences String? @db.Text      // 用户偏好（JSON 格式存储）
   memories    String? @db.Text      // AI 提取的重要记忆（JSON 格式）
   updatedAt DateTime @updatedAt     // 最后更新时间
+}
+
+model Knowledge {
+  id          String   @id @default(uuid())
+  productName String   // 产品名称
+  productId String? // 产品变化（如型号、版本，可选）
+  fileType    String   // 文件类型：'video' | 'image' | 'document'
+  description String?  // 文件描述
+  category    String?  // 知识类目（如“操作手册”“故障排查”）
+  storagePath String   // 在 Bucket 中的存储路径（如 knowledge/abc-123.pdf）
+
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // 建议加索引，提升按产品和类目的查询效率
+  @@index([productName])
+  @@index([category])
 }

@@ -1,9 +1,9 @@
 {
   "openapi": "3.0.0",
   "paths": {
-    "/knowledge/upload": {
+    "/knowledge/uploadtext": {
       "post": {
-        "operationId": "knowledgeController_upload",
+        "operationId": "knowledgeController_uploadtext",
         "parameters": [],
         "requestBody": {
           "required": true,
@@ -21,6 +21,37 @@
           }
         },
         "summary": "上传知识",
+        "tags": [
+          "知识库"
+        ]
+      }
+    },
+    "/knowledge/uploadfile": {
+      "post": {
+        "operationId": "knowledgeController_uploadfile",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "summary": "上传知识文档",
         "tags": [
           "知识库"
         ]
@@ -46,6 +77,81 @@
           }
         },
         "summary": "搜索知识",
+        "tags": [
+          "知识库"
+        ]
+      }
+    },
+    "/knowledge/uploadimage": {
+      "post": {
+        "operationId": "knowledgeController_uploadimage",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KnowledgeImageDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "summary": "上传图片至向量库",
+        "tags": [
+          "知识库"
+        ]
+      }
+    },
+    "/knowledge/addknowledge": {
+      "post": {
+        "operationId": "knowledgeController_addknowledge",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/addKnowledgeDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "summary": "添加知识到对象存储",
+        "tags": [
+          "知识库"
+        ]
+      }
+    },
+    "/knowledge/searchKnowledge": {
+      "post": {
+        "operationId": "knowledgeController_searchKnowledge",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/searchKnowledgeDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "summary": "搜索数据库知识表",
         "tags": [
           "知识库"
         ]
@@ -814,6 +920,46 @@
           "ai"
         ]
       }
+    },
+    "/oss/sts-token": {
+      "get": {
+        "operationId": "OssController_getUploadCredentials",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "获取上传凭证",
+        "tags": [
+          "Oss"
+        ]
+      }
+    },
+    "/oss/signed-url": {
+      "post": {
+        "operationId": "OssController_getSignedUrl",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/urlDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "summary": "获取签名URL",
+        "tags": [
+          "Oss"
+        ]
+      }
     }
   },
   "info": {
@@ -860,6 +1006,82 @@
         },
         "required": [
           "query"
+        ]
+      },
+      "KnowledgeImageDto": {
+        "type": "object",
+        "properties": {
+          "description": {
+            "type": "string",
+            "example": "这是一个知识库的标题"
+          },
+          "imageUrl": {
+            "type": "string",
+            "example": "https://example.com/image.png"
+          }
+        },
+        "required": [
+          "description",
+          "imageUrl"
+        ]
+      },
+      "addKnowledgeDto": {
+        "type": "object",
+        "properties": {
+          "productName": {
+            "type": "string",
+            "example": "这是一个产品的名称"
+          },
+          "productId": {
+            "type": "string",
+            "example": "这是一个产品编号"
+          },
+          "category": {
+            "type": "string",
+            "example": "这是一个分类的名称"
+          },
+          "fileType": {
+            "type": "string",
+            "example": "这是一个文件的类型"
+          },
+          "description": {
+            "type": "string",
+            "example": "这是一个文件的描述"
+          },
+          "storagePath": {
+            "type": "string",
+            "example": "这是一个文件的存储路径"
+          }
+        },
+        "required": [
+          "productName",
+          "productId",
+          "category",
+          "fileType",
+          "description",
+          "storagePath"
+        ]
+      },
+      "searchKnowledgeDto": {
+        "type": "object",
+        "properties": {
+          "productId": {
+            "type": "string",
+            "example": "这是一个产品的名称"
+          },
+          "category": {
+            "type": "string",
+            "example": "这是一个分类的名称"
+          },
+          "fileType": {
+            "type": "string",
+            "example": "这是一个文件的类型"
+          }
+        },
+        "required": [
+          "productId",
+          "category",
+          "fileType"
         ]
       },
       "CreateUserDto": {
@@ -1097,6 +1319,19 @@
           "userId",
           "sessionId",
           "imageUrl"
+        ]
+      },
+      "urlDto": {
+        "type": "object",
+        "properties": {
+          "filePath": {
+            "type": "string",
+            "description": "文件路径",
+            "example": "test.png"
+          }
+        },
+        "required": [
+          "filePath"
         ]
       }
     }

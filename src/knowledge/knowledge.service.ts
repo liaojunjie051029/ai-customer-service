@@ -2,6 +2,11 @@
 import { Injectable, OnModuleInit, Logger } from '@nestjs/common';
 import { createHash } from 'crypto';
 import OpenAI from 'openai';
+import { PrismaService } from 'src/prisma/prisma.service';
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const pdfParse = require('pdf-parse');
+import * as XLSX from 'xlsx';
+import * as mammoth from 'mammoth';
 
 @Injectable()
 export class KnowledgeService implements OnModuleInit {
@@ -13,7 +18,9 @@ export class KnowledgeService implements OnModuleInit {
   private openaitest: OpenAI;
   // logger是用于记录日志的工具，KnowledgeService.name是当前类的名称
   private logger = new Logger(KnowledgeService.name);
+  private prisma: PrismaService;
   constructor() {
+    this.prisma = new PrismaService();
     this.openai = new OpenAI({
       apiKey: process.env.OPENAI_API_KEY,
       baseURL: process.env.LLM_BASE_URL,
@@ -96,7 +103,7 @@ export class KnowledgeService implements OnModuleInit {
   // 上传图片的流程: 1.图片转为向量 2.把向量和图片的MD5存入向量库
   async uploadImage(imageUrl: string, description: string) {
     const imageVector = await this.mergeEmbedding(description, imageUrl);
-    const res = await this.client.upsert(this.collectionName, {
+    const res = await this.client.upsert(this.collectionName1, {
       points: [
         {
           id: this.getImageMD5(imageUrl),
@@ -202,7 +209,7 @@ export class KnowledgeService implements OnModuleInit {
     const imageInfo = results.filter((r) => r.score > 0.7);
 
     if (imageInfo.length === 0) {
-      return '图片未找到相关知识，请重新上传图片。';
+      return ['图片未找到相关知识，请重新上传图片。'];
     }
 
     // 把列表转为字符串
@@ -217,6 +224,93 @@ export class KnowledgeService implements OnModuleInit {
     // 调用文本向量匹配检索知识库
     const res = await this.search(inputquery);
     // console.log(' res: ', res);
+    return res;
+  }
+
+  // 文档转文本
+  async extractText(file) {
+    const { buffer, mimetype, originalname } = file;
+    const ext = originalname.toLowerCase().split('.').pop();
+
+    // Word (.docx)
+    if (
+      mimetype ===
+        'application/vnd.openxmlformats-officedocument.wordprocessingml.document' ||
+      ext === 'docx'
+    ) {
+      const result = await mammoth.extractRawText({ buffer });
+      return result.value;
+    }
+
+    // PDF
+    if (mimetype === 'application/pdf' || ext === 'pdf') {
+      const data = await pdfParse(buffer);
+      return data.text;
+    }
+
+    // Excel (.xlsx ， .xls)
+    if (
+      mimetype ===
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' ||
+      mimetype === 'application/vnd.ms-excel' ||
+      ext === 'xlsx' ||
+      ext === 'xls'
+    ) {
+      const workbook = XLSX.read(buffer, { type: 'buffer' });
+
+      let result = '';
+      for (const sheetName of workbook.SheetNames) {
+        const sheet = workbook.Sheets[sheetName];
+        const csv = XLSX.utils.sheet_to_csv(sheet, { FS: '\t' });
+        result += `=== Sheet: ${sheetName} ===\n${csv}\n\n`;
+      }
+      return result;
+    }
+
+    // 如果还可能是旧的 .doc ，可另行提示
+    throw new Error(`暂不支持的文件类型: ${mimetype || ext}`);
+  }
+
+  // 对象存储绑定数据库
+  async addKnowledge(
+    productName: string,
+    productId: string,
+    category: string,
+    fileType: string,
+    description: string,
+    storagePath: string,
+  ) {
+    const files = await this.prisma.knowledge.create({
+      data: {
+        productName: productName,
+        productId: productId,
+        fileType: fileType,
+        description: description,
+        category: category,
+        storagePath: storagePath,
+      },
+      select: {
+        id: true,
+        productName: true,
+        productId: true,
+        fileType: true,
+        description: true,
+        category: true,
+        storagePath: true,
+      },
+    });
+    return files;
+  }
+
+  //搜索数据库里面的知识表
+  async searchKnowledge(productId: string, category: string, fileType: string) {
+    const res = await this.prisma.knowledge.findMany({
+      where: {
+        productId: productId,
+        fileType: fileType,
+        category: category,
+      },
+    });
     return res;
   }
 }
