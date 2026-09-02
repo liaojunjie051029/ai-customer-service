@@ -1,33 +1,83 @@
 services:
+  # 应用服务
+  app:
+    build:
+      context: .
+      dockerfile: dockerfile
+    container_name: ai-customer-app
+    ports:
+      - '3000:3000'
+    environment:
+      - NODE_ENV=production
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+      - QDRANT_HOST=qdrant
+    env_file:
+      - .env
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_started
+      qdrant:
+        condition: service_started
+    # volumes:
+    #   - ./logs:/app/logs
+    restart: unless-stopped
+
+  # 数据库迁移服务：只在发布时运行一次，完成后退出。
+  migrate:
+    build:
+      context: .
+      dockerfile: dockerfile
+      target: migrator
+    env_file:
+      - .env
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+  # PostgreSQL 数据库
   postgres:
     image: postgres:16
     container_name: ai-customer-postgres
     restart: unless-stopped
     ports:
-      - "5432:5432"
+      - '127.0.0.1:5432:5432'
     environment:
       POSTGRES_DB: ai_customer_service
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: postgres123
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d ai_customer_service"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
     volumes:
       - postgres_data:/var/lib/postgresql/data
 
+  # Redis
   redis:
     image: redis:7-alpine
     container_name: ai-customer-redis
     restart: unless-stopped
     ports:
-      - "6379:6379"
+      - '6379:6379'
     volumes:
       - redis_data:/data
 
+  # Qdrant 向量数据库
   qdrant:
     image: qdrant/qdrant
     container_name: ai-customer-qdrant
     restart: unless-stopped
     ports:
-      - "6333:6333"
-      - "6334:6334"
+      - '6333:6333'
+      - '6334:6334'
     volumes:
       - qdrant_data:/qdrant/storage
 

@@ -3,16 +3,26 @@ import { NestFactory } from '@nestjs/core';
 import { ValidationPipe } from '@nestjs/common';
 import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
 import { AppModule } from './app.module';
+import { Logger } from 'nestjs-pino';
 import * as fs from 'fs';
-
+// import { getMemoryInfo } from './utils/OOMmonitor';
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule);
+  const app = await NestFactory.create(AppModule, {
+    bufferLogs: true, // 缓冲日志，启动完成后再输出
+  });
+  app.useLogger(app.get(Logger)); // 使用 Pino 作为日志器
+  // const logger = new Logger('OOMmonitor');
   // 2. 全局自动校验请求参数，过滤前端非法多余字段，防脏数据、防越权
   //   想要校验生效，必须先安装包：
   // pnpm install class-validator class-transformer
   app.useGlobalPipes(new ValidationPipe({ whitelist: true }));
   // 1. 开启跨域，前端能正常调接口
   app.enableCors();
+  // 内存监控
+  setInterval(() => {
+    // const m = getMemoryInfo();
+    // logger.log(`内存 RSS:${m.rss}MB heapUsed:${m.heapUsed}MB`);
+  }, 8000);
   // 静态文件服务
   // app.useStaticAssets(path.join(__dirname, '..', 'public'));
   // 生产推荐：只允许指定域名访问，更安全

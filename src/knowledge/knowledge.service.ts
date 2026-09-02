@@ -25,17 +25,18 @@ export class KnowledgeService implements OnModuleInit {
       apiKey: process.env.OPENAI_API_KEY,
       baseURL: process.env.LLM_BASE_URL,
     });
+    // 这个是图形化的向量模型，主要用于图片和文字的融合向量化
     this.openaitest = new OpenAI({
-      apiKey:
-        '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',
-      baseURL: 'https://openrouter.ai/api/v1',
+      apiKey: process.env.OPENAITEST_API_KEY,
+      baseURL: process.env.LLM_BASE_URL_TEST,
     });
     this.embeddingModel = process.env.EMBEDDING_MODEL as string;
   }
   async onModuleInit() {
     // 连接向量库
     const { QdrantClient } = await import('@qdrant/js-client-rest');
-    this.client = new QdrantClient({ host: 'localhost', port: 6333 });
+    const qdrantHost = process.env.QDRANT_HOST || 'localhost';
+    this.client = new QdrantClient({ host: qdrantHost, port: 6333 });
     const collections = await this.client.getCollections();
     const exists = collections.collections.some(
       (collection) => collection.name === this.collectionName,
@@ -43,7 +44,7 @@ export class KnowledgeService implements OnModuleInit {
     const exists1 = collections.collections.some(
       (collection) => collection.name === this.collectionName1,
     );
-    if (!exists || !exists1) {
+    if (!exists) {
       // 创建向量集合
       await this.client.createCollection(this.collectionName, {
         vectors: {
@@ -52,9 +53,21 @@ export class KnowledgeService implements OnModuleInit {
         },
       });
       this.logger.log(
-        `向量集合${this.collectionName}，${this.collectionName1}创建成功`,
+        `向量集合${this.collectionName}，${this.collectionName}创建成功`,
       );
     }
+    if (!exists1) {
+      await this.client.createCollection(this.collectionName1, {
+        vectors: {
+          size: 1024,
+          distance: 'Cosine',
+        },
+      });
+      this.logger.log(
+        `向量集合${this.collectionName1}，${this.collectionName1}创建成功`,
+      );
+    }
+
     this.logger.log(`向量集合${this.collectionName}连接成功`);
     this.logger.log(`向量集合${this.collectionName1}连接成功`);
     // await this.searchImage(

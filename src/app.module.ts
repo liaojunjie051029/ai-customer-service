@@ -10,6 +10,7 @@ import { KnowledgeModule } from './knowledge/knowledge.module';
 import { AiModule } from './ai/ai.module';
 import { RedisModule } from './redis/redis.module';
 import { ServeStaticModule } from '@nestjs/serve-static';
+import { LoggerModule } from 'nestjs-pino';
 import { OssModule } from './oss/oss.module';
 import { join } from 'path';
 
@@ -20,6 +21,27 @@ console.log(process.cwd());
     ServeStaticModule.forRoot({
       rootPath: join(process.cwd(), 'public'),
       // serveRoot: '/static',
+    }),
+    LoggerModule.forRoot({
+      pinoHttp: {
+        transport:
+          process.env.NODE_ENV === 'production'
+            ? {
+                targets: [
+                  // 输出到控制台
+                  { target: 'pino/file', options: { destination: 1 } },
+                  // 输出到文件
+                  {
+                    target: 'pino/file',
+                    options: { destination: 'logs/app.log' },
+                  },
+                ],
+              }
+            : {
+                target: 'pino-pretty',
+                options: { colorize: true, translateTime: 'SYS:standard' },
+              },
+      },
     }),
     ConfigModule.forRoot({ isGlobal: true }),
     RedisModule,

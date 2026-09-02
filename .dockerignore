@@ -1,0 +1,13 @@
+node_modules
+dist
+.git
+.env
+.env.local
+.env.production
+*.md
+*.log
+.DS_Store
+.pnpm-store
+.vscode
+.claude
+.windsurf

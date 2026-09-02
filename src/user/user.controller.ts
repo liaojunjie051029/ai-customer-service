@@ -36,11 +36,11 @@ export class UserController {
   @ApiBearerAuth()
   @ApiOperation({ summary: '获取所有用户' })
   findAll() {
-    console.log(
-      'findAll',
-      process.env.JWT_SECRET,
-      typeof process.env.JWT_SECRET,
-    );
+    // console.log(
+    //   'findAll',
+    //   process.env.JWT_SECRET,
+    //   typeof process.env.JWT_SECRET,
+    // );
     return this.userService.findAll();
   }
 

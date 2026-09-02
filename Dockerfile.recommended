@@ -1,0 +1,154 @@
+# syntax=docker/dockerfile:1.7
+
+#| 类型 | 生效时间 | 是否进入最终镜像 | 典型用途 |
+#|---|---|---|---|
+#| `ARG` | 构建镜像时 | 通常不会作为运行环境变量保留 | 镜像版本、构建参数 |
+#| `ENV` | 构建时和运行时 | 会作为镜像默认环境变量保留 | `NODE_ENV`、路径、运行配置 |
+# 可在 CI 中通过 --build-arg NODE_IMAGE 指定经过验证的镜像 digest。
+ARG NODE_IMAGE=node:22-alpine
+ARG PNPM_VERSION=11.19.0
+
+# ==================== 基础构建环境 ====================
+FROM ${NODE_IMAGE} AS base
+
+ARG PNPM_VERSION
+
+ENV PNPM_HOME="/pnpm"
+ENV PATH="$PNPM_HOME:$PATH"
+
+#启用 Node.js 自带的 Corepack，让容器可以方便地使用 pnpm / Yarn。
+RUN corepack enable \
+# 使用 Corepack 配置 pnpm指定并激活 pnpm 的具体版本。通常是为了后面方便做 Docker BuildKit 缓存
+    && corepack prepare pnpm@${PNPM_VERSION} --activate \
+#把 pnpm 的全局依赖存储目录（store）设置成 /pnpm/store。
+    && pnpm config set store-dir /pnpm/store
+
+WORKDIR /app
+
+# ==================== 依赖阶段 ====================
+FROM base AS dependencies
+
+#就是在 Docker 构建阶段，给 Alpine Linux 环境补充项目依赖可能需要的系统软件。
+RUN apk add --no-cache --virtual .build-deps \
+#python3 某些 Node 原生模块编译时需要
+    python3 \
+#make执行编译流程
+    make \
+#g++编译 C/C++ 原生模块，例如 bcrypt
+    g++ \
+#openssl提供 OpenSSL 相关库或命令，Prisma 等依赖可能需要
+    openssl
+# 只复制依赖清单，源代码变更不会导致依赖层失效。
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+
+# 使用 BuildKit 缓存 pnpm store；store 不会被复制到运行镜像。
+RUN --mount=type=cache,id=ai-customer-service-pnpm,target=/pnpm/store \
+    pnpm fetch --frozen-lockfile
+
+RUN --mount=type=cache,id=ai-customer-service-pnpm,target=/pnpm/store \
+    pnpm install --frozen-lockfile --offline
+#--frozen-lockfile的意思是 不修改 pnpm-lock.yaml
+#严格按照现有 lockfile 安装
+#package.json 和 lockfile 不一致时直接失败
+#保证每次构建使用相同版本的依赖
+#构建完成后，才会执行： pnpm prune --prod 删除开发依赖，只保留运行时需要的依赖。
+
+# ==================== 数据库迁移环境 ====================
+FROM dependencies AS migrator
+
+COPY prisma.config.ts ./
+COPY prisma ./prisma
+
+CMD ["pnpm", "exec", "prisma", "migrate", "deploy"]
+
+# ==================== 构建阶段 ====================
+FROM dependencies AS builder
+
+# 仅用于 Prisma generate 的占位连接串；构建期间不会连接真实数据库。
+# 真实 DATABASE_URL 必须在运行时注入。
+ENV DATABASE_URL="postgresql://postgres:postgres@127.0.0.1:5432/build?schema=public"
+
+COPY prisma.config.ts tsconfig.json tsconfig.build.json nest-cli.json ./
+COPY prisma ./prisma
+COPY src ./src
+COPY public ./public
+#&& 的意思是：
+#前一条命令成功后，才执行下一条命令。
+RUN pnpm exec prisma generate \
+    && pnpm build \
+    && test -f dist/src/main.js \
+    && pnpm prune --prod
+
+# 运行时只需要 JavaScript；删除声明、source map 和 TypeScript 增量缓存。
+RUN find /app/dist/src -type f ! -name '*.js' -delete
+
+# ==================== 正式应用运行阶段 ====================
+FROM ${NODE_IMAGE} AS runner
+
+# libstdc++ 兼容 bcrypt 等原生模块；openssl 兼容 Prisma 运行时；tini 正确转发信号。
+RUN apk add --no-cache libstdc++ openssl tini
+# libstdc++	给已经编译好的 C/C++ 原生模块提供运行时支持，例如 bcrypt
+# openssl	Prisma 或其他依赖运行时可能需要的 OpenSSL 库
+# tini	作为容器中的初始化进程，负责信号转发和清理子进程
+
+WORKDIR /app
+
+# 使用固定 UID，便于宿主机挂载 logs 目录时配置权限。
+RUN addgroup -S -g 10001 appgroup \
+    && adduser -S -D -H -u 10001 -G appgroup appuser \
+#创建日志目录：/app/logs
+    && mkdir -p /app/logs \
+#创建一个空的文件：/app/openapi.json
+    && touch /app/openapi.json \
+#把 /app 目录及里面的内容所有者改成：用户：appuser 用户组：appgroup
+#chown：修改所有者；
+#-R：递归修改整个目录；
+#第一个 appuser：用户；
+#第二个 appgroup：用户组。
+#因为后面会使用：USER appuser
+    && chown -R appuser:appgroup /app
+#--from=builder 表示复制来源不是本地项目，而是 builder 构建阶段。
+#--chown=appuser:appgroup 表示复制时修改文件所有者为 appuser 用户和 appgroup 用户组。
+COPY --from=builder --chown=appuser:appgroup /app/node_modules ./node_modules
+COPY --from=builder --chown=appuser:appgroup /app/dist/src ./dist/src
+COPY --from=builder --chown=appuser:appgroup /app/public ./public
+
+ENV NODE_ENV=production
+
+EXPOSE 3000
+#声明这个容器里的应用预计使用 3000 端口。
+#它主要是说明和元数据，不会真正发布端口，也不会让程序自动监听 3000。
+
+# 项目当前已有 /api-docs，没有 /health；Node 22 自带 fetch，无需在镜像中安装 curl。
+HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
+    CMD node -e "fetch('http://127.0.0.1:3000/api-docs').then((response) => process.exit(response.ok ? 0 : 1)).catch(() => process.exit(1))"
+#它表示 Docker 定期检查应用是否正常。 参数含义：
+#--interval=30s
+#每 30 秒检查一次
+#--timeout=5s
+#一次检查最多等待 5 秒
+#--start-period=60s
+#容器启动后先给应用 60 秒启动时间
+#--retries=5
+#连续失败 5 次后标记为 unhealthy
+#node -e "..."
+#表示让 Node 直接执行后面的 JavaScript 代码。
+#请求成功：退出码 0，告诉 Docker“健康”；
+#请求失败：退出码 1，告诉 Docker“失败”。
+
+USER appuser
+#表示后续容器运行时使用 appuser 用户，而不是 root 用户。
+STOPSIGNAL SIGTERM
+#表示 Docker 停止容器时，先向主进程发送： SIGTERM 信号，告诉应用“请优雅退出”，而不是直接杀掉进程。
+
+ENTRYPOINT ["tini", "--"]
+#ENTRYPOINT ["tini", "--"]
+#只影响容器启动时的主进程，不影响构建阶段的 RUN。
+#它会和后面的 CMD 合并成：
+#tini -- node dist/src/main.js
+#tini 的作用是：
+#- 接收 Docker 发送的停止信号；
+#- 把信号转发给 Node；
+#- 正确回收子进程；
+#- 避免容器中产生僵尸进程。
+CMD ["node", "dist/src/main.js"]
