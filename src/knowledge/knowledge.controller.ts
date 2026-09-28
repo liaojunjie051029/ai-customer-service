@@ -14,6 +14,7 @@ import {
   KnowledgeImageDto,
   KnowledgeSearchDto,
   searchKnowledgeDto,
+  ImageDto,
 } from './dto/knowledge.dto';
 
 @ApiTags('知识库')
@@ -26,6 +27,7 @@ export class knowledgeController {
   uploadtext(@Body() dto: KnowledgeDto) {
     return this.knowledgeService.uploadText(dto.content, dto.title);
   }
+
   @Post('uploadfile')
   @UseInterceptors(FileInterceptor('file')) // 'file' 是前端表单字段名
   @ApiOperation({ summary: '上传知识文档' })
@@ -47,10 +49,38 @@ export class knowledgeController {
     const originalName = Buffer.from(file.originalname, 'latin1').toString(
       'utf8',
     );
-    console.log(file);
+    console.log('file111', file);
     const res = await this.knowledgeService.extractText(file);
-    console.log(res, file.originalname);
+    console.log('res11', res, 'origin111', file.originalname);
     return this.knowledgeService.uploadText(res, originalName);
+  }
+
+  @Post('totext')
+  @UseInterceptors(FileInterceptor('file')) // 'file' 是前端表单字段名
+  @ApiOperation({ summary: '上传知识文档' })
+  // 👇 关键：告诉 Swagger 这是一个 form-data 请求
+  @ApiConsumes('multipart/form-data')
+  // 👇 关键：定义请求体包含一个名为 'file' 的二进制文件字段
+  @ApiBody({
+    schema: {
+      type: 'object',
+      properties: {
+        file: {
+          type: 'string',
+          format: 'binary', // 指定这是文件上传
+        },
+      },
+    },
+  })
+  async test(@UploadedFile() file: any) {
+    console.log('===  handler 被调用了 ===');
+    console.log('file', file);
+    const originalName = Buffer.from(file.originalname, 'latin1').toString(
+      'utf8',
+    );
+    console.log('file', file, originalName);
+    const res = await this.knowledgeService.extractText(file);
+    return res;
   }
 
   @Post('search')
@@ -86,5 +116,11 @@ export class knowledgeController {
       dto.category,
       dto.fileType,
     );
+  }
+
+  @Post('searchImage')
+  @ApiOperation({ summary: '搜索图片' })
+  async searchImage(@Body() dto: ImageDto) {
+    return this.knowledgeService.mergeEmbedding(dto.description, dto.imageUrl);
   }
 }

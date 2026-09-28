@@ -66,3 +66,13 @@ export class searchKnowledgeDto {
   @IsString()
   fileType!: string;
 }
+
+export class ImageDto {
+  @ApiProperty({ example: '这是一个知识库的标题' })
+  @IsString()
+  description!: string;
+
+  @ApiProperty({ example: 'https://example.com/image.png' })
+  @IsString()
+  imageUrl!: string;
+}

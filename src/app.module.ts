@@ -13,6 +13,8 @@ import { ServeStaticModule } from '@nestjs/serve-static';
 import { LoggerModule } from 'nestjs-pino';
 import { OssModule } from './oss/oss.module';
 import { join } from 'path';
+import { QueueModule } from './queue/queue.module';
+import { AppController } from './app.controller';
 
 console.log(process.cwd());
 
@@ -54,6 +56,8 @@ console.log(process.cwd());
     AuthModule,
     AiModule,
     OssModule,
+    QueueModule, // 导入独立队列模块
   ],
+  controllers: [AppController],
 })
 export class AppModule {}

@@ -11,6 +11,10 @@ import * as bcrypt from 'bcrypt';
 export class AdminService {
   constructor(private prisma: PrismaService) {}
 
+  async onModuleInit() {
+    const hashedPassword = await bcrypt.hash('123456', 10);
+    console.log('hashedPassword', hashedPassword);
+  }
   async create(dto: CreateAdminDto) {
     const existing = await this.prisma.admin.findUnique({
       where: { email: dto.email },

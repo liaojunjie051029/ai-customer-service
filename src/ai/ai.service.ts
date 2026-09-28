@@ -333,7 +333,7 @@ export class AiService implements OnModuleInit {
       // 6. 构建系统提示
       const systemPrompt = `# 系统指令
 
-        你是一位专业的 AI 客服助手，为某设备管理平台（类似“鼎立”小程序）提供服务。请严格按照以下要求处理用户问题。
+        你是一位专业的 AI 客服助手，。请严格按照以下要求处理用户问题。
 
         ## 可用上下文
 
@@ -428,6 +428,19 @@ export class AiService implements OnModuleInit {
 
           // 把AI的回复加到消息列表
           messages.push(aiMessage);
+          messages.push({
+            role: 'system',
+            content: `请根据以上工具调用结果，生成最终回答。
+
+          回答规则：
+          1. 图片链接格式：[IMAGE:url1,url2]
+          2. 视频链接格式：[VIDEO:url]
+          3. 文档链接格式：[DOC:url]
+          4. 文本内容正常输出
+          5. 语言简洁明了，结构清晰
+          6. 直接给出回答，不要提及工具调用过程
+          7. 先输出纯文本，再输出图片、视频、文档链接`,
+          });
 
           if (messages[messages.length - 1].role === 'assistant') {
             messages.push({
@@ -491,7 +504,7 @@ export class AiService implements OnModuleInit {
           // 执行工具
           let result;
           if (name.includes('local')) {
-            result = executeTool(name, args);
+            result = await executeTool(name, args);
           } else if (name === 'baidu_search' || name === 'fetch_url') {
             result = await this.baiduMcpClient.callTool({
               name,
@@ -603,6 +616,7 @@ export class AiService implements OnModuleInit {
             text: info,
           }),
         });
+        subscriber.next({ data: JSON.stringify({ type: 'done', text: '' }) });
         subscriber.complete();
       }
       const infoText = info
@@ -783,5 +797,73 @@ export class AiService implements OnModuleInit {
     //   : searchResult;
 
     // return result.choices[0].message;
+  }
+
+  // 产品定制agent
+  productAgentStream(
+    question: string,
+    sessionId: string,
+    userId: string,
+  ): Observable<any> {
+    return new Observable((subscriber) => {
+      this.productAgent(subscriber, question, sessionId, userId);
+    });
+  }
+
+  async productAgent(
+    subscriber: Subscriber<any>,
+    question: string,
+    sessionId: string,
+    userId: string,
+  ) {
+    try {
+      //流程：用户输入，需要定制的产品系列。返回用户定制产品的文档并且该系列产品的限制条件。校验文档存向量库
+      subscriber.next({
+        data: JSON.stringify({
+          type: 'progress',
+          text: '正在查询产品系列',
+        }),
+      });
+      //先去向量库进行混合检索
+      const searchResult = await this.knowledgeService.searchHybrid(question);
+      console.log('searchResult', searchResult); //预计查询出来的内容：产品系列名称及基础信息，产品系列定制限制条件
+      //调用大模型获取文件地址，最终输出给文件地址和定制限制条件
+    } catch (error) {
+      console.error('Error:', error);
+    }
+  }
+  //校验定制文档是否满足条件
+  checkXlsxStream = (
+    question: string,
+    sessionId: string,
+    userId: string,
+    file,
+  ): Observable<any> => {
+    return new Observable((subscriber) => {
+      this.checkXlsx(subscriber, question, sessionId, userId, file);
+    });
+  };
+
+  async checkXlsx(
+    subscriber: Subscriber<any>,
+    question: string,
+    sessionId: string,
+    userId: string,
+    file,
+  ) {
+    try {
+      subscriber.next({
+        data: JSON.stringify({
+          type: 'progress',
+          text: '正在校验定制文档',
+        }),
+      });
+      // 提取文件内容
+      const result = await this.knowledgeService.extractText(file);
+      //判断文件内容是否符合要求
+      //获取校验文档，可以通过上下文获取，也可以通过
+    } catch (error) {
+      console.error('Error:', error);
+    }
   }
 }

@@ -1,6 +1,29 @@
 {
   "openapi": "3.0.0",
   "paths": {
+    "/send": {
+      "get": {
+        "operationId": "AppController_send",
+        "parameters": [
+          {
+            "name": "msg",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "App"
+        ]
+      }
+    },
     "/knowledge/uploadtext": {
       "post": {
         "operationId": "knowledgeController_uploadtext",
@@ -29,6 +52,37 @@
     "/knowledge/uploadfile": {
       "post": {
         "operationId": "knowledgeController_uploadfile",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "summary": "上传知识文档",
+        "tags": [
+          "知识库"
+        ]
+      }
+    },
+    "/knowledge/totext": {
+      "post": {
+        "operationId": "knowledgeController_test",
         "parameters": [],
         "requestBody": {
           "required": true,
@@ -152,6 +206,31 @@
           }
         },
         "summary": "搜索数据库知识表",
+        "tags": [
+          "知识库"
+        ]
+      }
+    },
+    "/knowledge/searchImage": {
+      "post": {
+        "operationId": "knowledgeController_searchImage",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImageDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "summary": "搜索图片",
         "tags": [
           "知识库"
         ]
@@ -1082,6 +1161,23 @@
           "productId",
           "category",
           "fileType"
+        ]
+      },
+      "ImageDto": {
+        "type": "object",
+        "properties": {
+          "description": {
+            "type": "string",
+            "example": "这是一个知识库的标题"
+          },
+          "imageUrl": {
+            "type": "string",
+            "example": "https://example.com/image.png"
+          }
+        },
+        "required": [
+          "description",
+          "imageUrl"
         ]
       },
       "CreateUserDto": {

@@ -12,7 +12,8 @@ import * as mammoth from 'mammoth';
 export class KnowledgeService implements OnModuleInit {
   private client!: any;
   private collectionName = 'knowledge_text';
-  private collectionName1 = 'knowledge_image';
+  private collectionName1 = 'qwen_image';
+  private collectionName2 = 'knowledge_hybrid';
   private embeddingModel: string;
   private openai: OpenAI;
   private openaitest: OpenAI;
@@ -44,6 +45,9 @@ export class KnowledgeService implements OnModuleInit {
     const exists1 = collections.collections.some(
       (collection) => collection.name === this.collectionName1,
     );
+    const exists2 = collections.collections.some(
+      (collection) => collection.name === this.collectionName2,
+    );
     if (!exists) {
       // 创建向量集合
       await this.client.createCollection(this.collectionName, {
@@ -67,9 +71,29 @@ export class KnowledgeService implements OnModuleInit {
         `向量集合${this.collectionName1}，${this.collectionName1}创建成功`,
       );
     }
+    if (!exists2) {
+      //创建混合检索向量库
+      await this.client.createCollection(this.collectionName2, {
+        vectors: {
+          dense: {
+            size: 1024,
+            distance: 'Cosine',
+          },
+        },
+        sparse_vectors: {
+          sparse: {
+            modifier: 'idf',
+          },
+        },
+      });
+      this.logger.log(
+        `向量集合${this.collectionName2},${this.collectionName2}创建成功`,
+      );
+    }
 
     this.logger.log(`向量集合${this.collectionName}连接成功`);
     this.logger.log(`向量集合${this.collectionName1}连接成功`);
+    this.logger.log(`向量集合${this.collectionName2}连接成功`);
     // await this.searchImage(
     //   '这是什么',
     //   'https://pic1.imgdb.cn/i/0346rEch5Z9cLxNW4wPTgN.jpg',
@@ -109,6 +133,53 @@ export class KnowledgeService implements OnModuleInit {
     }
     // 6. 批量插入向量
     const res = await this.client.upsert(this.collectionName, { points });
+    console.log(res);
+    return { message: `上传成功，共 ${chunks.length} 个片段`, res };
+  }
+
+  //上传混合检索的向量
+  async uploadhybrid(content: string, title: string) {
+    // 1. 切片
+    const chunks = this.splitText(content);
+    this.logger.log(`文档"${title}"切成 ${chunks.length} 个片段`);
+
+    // 2. 逐个处理
+    const points: Array<{
+      id: string;
+      vector: { dense: number[]; sparse: { text: string; model: string } };
+      payload: { content: string; title: string; index: number };
+    }> = [];
+    for (let i = 0; i < chunks.length; i++) {
+      const chunk = chunks[i];
+
+      // 3. 向量化
+      const vector = await this.getEmbedding(title + chunk);
+
+      // 4. MD5 作为 ID
+      const md5Id = this.getMD5(chunk);
+
+      // 5. 组装成 Qdrant 格式
+      points.push({
+        id: md5Id,
+        vector: {
+          dense: vector,
+          sparse: {
+            text: title + chunk,
+            model: 'qdrant/bm25',
+          },
+        },
+        payload: { content: chunk, title, index: i },
+      });
+    }
+
+    // 6. 批量存入 Qdrant
+    const res = await this.client.upsert(this.collectionName2, {
+      wait: true, //Qdrant 等这次更新完成后再返回。避免出现
+      // await uploadhybrid();
+      // await search();
+      // uploadhybrid() 已经返回了，但紧接着搜索时，新数据可能还没完成更新。
+      points,
+    });
     console.log(res);
     return { message: `上传成功，共 ${chunks.length} 个片段`, res };
   }
@@ -164,24 +235,47 @@ export class KnowledgeService implements OnModuleInit {
   }
   // 对图片取向量
   async mergeEmbedding(text: string, imageUrl: string) {
-    const response = await this.openaitest.embeddings.create({
-      model: 'nvidia/llama-nemotron-embed-vl-1b-v2:free',
-      input: [
-        {
-          content: [
-            // { type: 'text', text: text },
-            {
-              type: 'image_url',
-              image_url: { url: imageUrl },
-            },
-          ],
-        },
-      ] as unknown as string[],
-      encoding_format: 'float', // 输出向量的格式
-      dimensions: 1024, // 输出向量的维度
-    });
+    //这个大模型不能云服务器使用，因为会有网络冲突
+    // const response = await this.openaitest.embeddings.create({
+    //   model: 'nvidia/llama-nemotron-embed-vl-1b-v2:free',
+    //   input: [
+    //     {
+    //       content: [
+    //         // { type: 'text', text: text },
+    //         {
+    //           type: 'image_url',
+    //           image_url: { url: imageUrl },
+    //         },
+    //       ],
+    //     },
+    //   ] as unknown as string[],
+    //   encoding_format: 'float', // 输出向量的格式
+    //   dimensions: 1024, // 输出向量的维度
+    // });
     // console.log('mergeEmbedding', response.data[0].embedding);
-    return response.data[0].embedding;
+    // return response.data[0].embedding;
+    const response = await fetch(
+      'https://dashscope.aliyuncs.com/api/v1/services/embeddings/multimodal-embedding/multimodal-embedding',
+      {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${process.env.DASHSCOPE_API_KEY}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          model: 'qwen3-vl-embedding',
+          input: {
+            contents: [{ image: imageUrl }],
+          },
+          parameters: {
+            dimension: 1024, // 可选，支持 2560/2048/1536/1024/768/512/256
+          },
+        }),
+      },
+    );
+    const data = await response.json();
+    // console.log(JSON.stringify(data).slice(0, 500));
+    return data.output.embeddings[0].embedding;
   }
   // 对文字取 MD5， 作为 Qdrant 的唯一 ID
   getMD5(text: string): string {
@@ -238,6 +332,45 @@ export class KnowledgeService implements OnModuleInit {
     const res = await this.search(inputquery);
     // console.log(' res: ', res);
     return res;
+  }
+
+  async searchHybrid(query: string, limit = 3) {
+    // 1. 用户问题生成语义向量
+    const queryVector = await this.getEmbedding(query);
+
+    // 2. Dense + Sparse 同时召回，然后 RRF 融合
+    const results = await this.client.query(this.collectionName2, {
+      prefetch: [
+        // Dense：语义检索
+        {
+          query: queryVector,
+          using: 'dense',
+          limit: 10,
+        },
+
+        // Sparse：BM25 关键词检索
+        {
+          query: {
+            text: query,
+            model: 'qdrant/bm25',
+          },
+          using: 'sparse',
+          limit: 10,
+        },
+      ],
+
+      // 3. 融合两路结果
+      query: {
+        fusion: 'rrf',
+      },
+
+      // 4. 融合后最终返回几个
+      limit,
+
+      with_payload: true,
+    });
+
+    return results;
   }
 
   // 文档转文本
