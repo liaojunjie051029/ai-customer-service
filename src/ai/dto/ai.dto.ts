@@ -1,4 +1,4 @@
-import { IsString } from 'class-validator';
+import { IsNotEmpty, IsString } from 'class-validator';
 import { ApiProperty } from '@nestjs/swagger';
 
 export class chat {
@@ -70,4 +70,10 @@ export class AiStreamDto {
   })
   @IsString()
   imageUrl!: string;
+}
+
+export class getProductSeriesDto {
+  @IsString()
+  @IsNotEmpty()
+  categoryId!: string;
 }

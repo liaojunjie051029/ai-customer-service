@@ -81,3 +81,14 @@ model Knowledge {
   @@index([productName])
   @@index([category])
 }
+
+model ProductSeries {
+  id          String   @id @default(uuid())
+  name        String
+  introduction String // 产品简介
+  precautions String // 需求表填写注意事项
+  verificationDocuments String // 需求表校验文档
+  FromPath String //需求表路径
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}

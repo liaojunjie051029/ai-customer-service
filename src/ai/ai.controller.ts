@@ -1,13 +1,35 @@
-import { Body, Controller, Post, Res } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Post,
+  Res,
+  UploadedFile,
+  UseInterceptors,
+} from '@nestjs/common';
 import { AiService } from './ai.service';
-import { AiDto, AiProfileDto, AiStreamDto, chat } from './dto/ai.dto';
-import { ApiTags, ApiOperation } from '@nestjs/swagger';
+import {
+  AiDto,
+  AiProfileDto,
+  AiStreamDto,
+  chat,
+  getProductSeriesDto,
+} from './dto/ai.dto';
+import { ApiTags, ApiOperation, ApiConsumes, ApiBody } from '@nestjs/swagger';
 import express from 'express';
+import { FileInterceptor } from '@nestjs/platform-express';
 
 @ApiTags('ai')
 @Controller('ai')
 export class AiController {
   constructor(private readonly aiService: AiService) {}
+
+  @Post('productSeries')
+  @ApiOperation({ summary: '获取产品系列' })
+  async getProductSeries(@Body() dto: getProductSeriesDto) {
+    console.log('dto', dto);
+    return await this.aiService.getProductSeries(dto.categoryId);
+  }
 
   @Post('chat')
   @ApiOperation({ summary: '聊天' })
@@ -68,6 +90,67 @@ export class AiController {
       dto.sessionId,
       dto.content,
       dto.imageUrl,
+    );
+    interface StreamEvent {
+      data: string;
+    }
+
+    const subscriber = {
+      next: (event: StreamEvent) => {
+        res.write(`data: ${event.data}\n\n`);
+      },
+      error: (err: any) => {
+        console.error(err);
+        res.status(500).end();
+      },
+      complete: () => {
+        res.end();
+      },
+    };
+
+    observable.subscribe(subscriber);
+  }
+
+  @Post('checkXlsx')
+  @UseInterceptors(FileInterceptor('file')) // 'file' 是前端表单字段名
+  @ApiConsumes('multipart/form-data')
+  @ApiOperation({ summary: '校验需求书' })
+  @ApiBody({
+    schema: {
+      type: 'object',
+      properties: {
+        file: {
+          type: 'string',
+          format: 'binary', // 指定这是文件上传
+        },
+      },
+    },
+  })
+  async checkXlsx(
+    @UploadedFile() file: any,
+    @Body() dto: any,
+    @Res() res: express.Response,
+  ) {
+    // return await this.aiService.checkXlsxStream(
+    //   dto.categoryId,
+    //   // dto.chatcontent,
+    //   // dto.sessionId,
+    //   // dto.userId,
+    //   file,
+    //   // dto.question
+    // );
+    // 手动设置 SSE 响应头
+    res.setHeader('Content-Type', 'text/event-stream');
+    res.setHeader('Cache-Control', 'no-cache');
+    res.setHeader('Connection', 'keep-alive');
+
+    const observable = this.aiService.checkXlsxStream(
+      dto.categoryId,
+      // dto.chatcontent,
+      // dto.sessionId,
+      // dto.userId,
+      file,
+      // dto.question
     );
     interface StreamEvent {
       data: string;

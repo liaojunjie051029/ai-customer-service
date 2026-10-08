@@ -72,9 +72,9 @@ export class knowledgeController {
       },
     },
   })
-  async test(@UploadedFile() file: any) {
+  async test(@UploadedFile() file: any, @Body() dto: any) {
     console.log('===  handler 被调用了 ===');
-    console.log('file', file);
+    console.log('file', file, 'dto', dto.sss);
     const originalName = Buffer.from(file.originalname, 'latin1').toString(
       'utf8',
     );

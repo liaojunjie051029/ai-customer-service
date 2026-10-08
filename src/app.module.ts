@@ -12,6 +12,7 @@ import { RedisModule } from './redis/redis.module';
 import { ServeStaticModule } from '@nestjs/serve-static';
 import { LoggerModule } from 'nestjs-pino';
 import { OssModule } from './oss/oss.module';
+import { ProductModule } from './product/product.module';
 import { join } from 'path';
 import { QueueModule } from './queue/queue.module';
 import { AppController } from './app.controller';
@@ -57,6 +58,7 @@ console.log(process.cwd());
     AiModule,
     OssModule,
     QueueModule, // 导入独立队列模块
+    ProductModule, // 导入产品模块
   ],
   controllers: [AppController],
 })

@@ -900,6 +900,31 @@
         ]
       }
     },
+    "/ai/productSeries": {
+      "post": {
+        "operationId": "AiController_getProductSeries",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/getProductSeriesDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "summary": "获取产品系列",
+        "tags": [
+          "ai"
+        ]
+      }
+    },
     "/ai/chat": {
       "post": {
         "operationId": "AiController_chat",
@@ -997,6 +1022,85 @@
         "summary": "输入图片",
         "tags": [
           "ai"
+        ]
+      }
+    },
+    "/ai/checkXlsx": {
+      "post": {
+        "operationId": "AiController_checkXlsx",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "summary": "校验需求书",
+        "tags": [
+          "ai"
+        ]
+      }
+    },
+    "/product/addproduct": {
+      "post": {
+        "operationId": "ProductController_addproduct",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/createProductDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Product"
+        ]
+      }
+    },
+    "/product/getproductseries": {
+      "post": {
+        "operationId": "ProductController_getproductSeries",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/getProductSeriesDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Product"
         ]
       }
     },
@@ -1335,6 +1439,10 @@
           "password"
         ]
       },
+      "getProductSeriesDto": {
+        "type": "object",
+        "properties": {}
+      },
       "chat": {
         "type": "object",
         "properties": {
@@ -1416,6 +1524,10 @@
           "sessionId",
           "imageUrl"
         ]
+      },
+      "createProductDto": {
+        "type": "object",
+        "properties": {}
       },
       "urlDto": {
         "type": "object",
