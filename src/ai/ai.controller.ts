@@ -25,10 +25,35 @@ export class AiController {
   constructor(private readonly aiService: AiService) {}
 
   @Post('productSeries')
-  @ApiOperation({ summary: '获取产品系列' })
-  async getProductSeries(@Body() dto: getProductSeriesDto) {
+  @ApiOperation({ summary: '获取产品的需求书' })
+  getProductSeries(
+    @Body() dto: getProductSeriesDto,
+    @Res() res: express.Response,
+  ) {
     console.log('dto', dto);
-    return await this.aiService.getProductSeries(dto.categoryId);
+    // 手动设置 SSE 响应头
+    res.setHeader('Content-Type', 'text/event-stream');
+    res.setHeader('Cache-Control', 'no-cache');
+    res.setHeader('Connection', 'keep-alive');
+    const observable = this.aiService.getProductSeriesStream(dto.categoryId);
+    interface StreamEvent {
+      data: string;
+    }
+
+    const subscriber = {
+      next: (event: StreamEvent) => {
+        res.write(`data: ${event.data}\n\n`);
+      },
+      error: (err: any) => {
+        console.error(err);
+        res.status(500).end();
+      },
+      complete: () => {
+        res.end();
+      },
+    };
+
+    observable.subscribe(subscriber);
   }
 
   @Post('chat')
@@ -126,7 +151,7 @@ export class AiController {
       },
     },
   })
-  async checkXlsx(
+  checkXlsx(
     @UploadedFile() file: any,
     @Body() dto: any,
     @Res() res: express.Response,
@@ -146,11 +171,11 @@ export class AiController {
 
     const observable = this.aiService.checkXlsxStream(
       dto.categoryId,
-      // dto.chatcontent,
-      // dto.sessionId,
-      // dto.userId,
+      dto.sessionId,
+      dto.userId,
       file,
-      // dto.question
+      dto.chatcontent,
+      dto.question,
     );
     interface StreamEvent {
       data: string;

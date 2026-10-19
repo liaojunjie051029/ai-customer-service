@@ -36,6 +36,15 @@ export class ProductService {
     });
   }
 
+  async getproductSeriesList(): Promise<any> {
+    return await this.prisma.productSeries.findMany({
+      select: {
+        id: true,
+        name: true,
+      },
+    });
+  }
+
   //   async deleteproduct() {
   //     return await this.prisma.productSeries.delete({
   //       where: {

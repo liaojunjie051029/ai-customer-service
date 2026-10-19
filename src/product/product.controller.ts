@@ -13,4 +13,8 @@ export class ProductController {
   async getproductSeries(@Body() id: getProductSeriesDto): Promise<any> {
     return await this.productService.getproductSeries(id.categoryId);
   }
+  @Post('getproductserieslist')
+  async getproductSeriesList(): Promise<any> {
+    return await this.productService.getproductSeriesList();
+  }
 }

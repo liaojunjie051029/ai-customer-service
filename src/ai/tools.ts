@@ -1,8 +1,8 @@
-import { KnowledgeService } from '../knowledge/knowledge.service';
-import { OssService } from '../oss/oss.service';
+// import { KnowledgeService } from '../knowledge/knowledge.service';
+// import { OssService } from '../oss/oss.service';
 
-const knowledge = new KnowledgeService();
-const oss = new OssService();
+// const knowledge = new KnowledgeService();
+// const oss = new OssService();
 
 export const tools = [
   {
@@ -70,25 +70,25 @@ export const tools = [
   },
 ];
 
-export async function executeTool(name: string, args: Record<string, string>) {
-  switch (name) {
-    case 'local_get_current_time':
-      return {
-        date: new Date().toLocaleDateString('zh-CN'),
-        time: new Date().toLocaleTimeString('zh-CN'),
-        datetime: new Date().toLocaleString('zh-CN'),
-      };
-    case 'local_get_product_info':
-      const res = await knowledge.searchKnowledge(
-        args.productId,
-        args.category,
-        args.fileType,
-      );
-      return res;
-    case 'local_get_url':
-      const url = await oss.generatePresignedUrl(args.filePath);
-      return url;
-    default:
-      return { error: `未知工具： ${name}` };
-  }
-}
+// export async function executeTool(name: string, args: Record<string, string>) {
+//   switch (name) {
+//     case 'local_get_current_time':
+//       return {
+//         date: new Date().toLocaleDateString('zh-CN'),
+//         time: new Date().toLocaleTimeString('zh-CN'),
+//         datetime: new Date().toLocaleString('zh-CN'),
+//       };
+//     case 'local_get_product_info':
+//       const res = await knowledge.searchKnowledge(
+//         args.productId,
+//         args.category,
+//         args.fileType,
+//       );
+//       return res;
+//     case 'local_get_url':
+//       const url = await oss.generatePresignedUrl(args.filePath);
+//       return url;
+//     default:
+//       return { error: `未知工具： ${name}` };
+//   }
+// }

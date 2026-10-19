@@ -4,9 +4,10 @@ import { RedisService } from 'src/redis/redis.service';
 import { KnowledgeService } from 'src/knowledge/knowledge.service';
 import { ProductService } from 'src/product/product.service';
 import { OssService } from 'src/oss/oss.service';
+import { ToolsService } from './tools.service';
 import OpenAI from 'openai';
 import { Observable, Subscriber } from 'rxjs';
-import { executeTool, tools } from './tools';
+// import { tools } from './tools';
 import { createBaiduSearchMCP, convertMCPTools } from './mcp-client';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 
@@ -22,6 +23,7 @@ export class AiService implements OnModuleInit {
     private prisma: PrismaService,
     private redis: RedisService,
     private ossService: OssService,
+    private toolsService: ToolsService,
   ) {
     // 用百炼的地址和 Key 初始化 OpenAI 客户端
     this.client = new OpenAI({
@@ -30,11 +32,14 @@ export class AiService implements OnModuleInit {
     });
     this.model = process.env.LLM_MODEL || 'qwen3.7-flash-2026-07-15';
   }
+  private get tools() {
+    return this.toolsService.getDefinitions();
+  }
 
   async onModuleInit() {
     try {
       this.baiduMcpClient = await createBaiduSearchMCP();
-      console.log('本地工具列表:', tools);
+      console.log('本地工具列表:', this.tools);
       // this.chatStram(
       //   'cf76d3fb-6ead-4759-bdd1-bdbaa9cb928f',
       //   'session_test10',
@@ -330,9 +335,9 @@ export class AiService implements OnModuleInit {
       const baiduMcpTools = await this.baiduMcpClient.listTools();
       const openaiTools = convertMCPTools(baiduMcpTools.tools);
       console.log('百度搜索 MCP 工具列表', openaiTools);
-      console.log('本地工具列表：', tools);
+      console.log('本地工具列表：', this.tools);
 
-      const allTools = [...tools, ...openaiTools];
+      const allTools = [...this.tools, ...openaiTools];
 
       // 6. 构建系统提示
       const systemPrompt = `# 系统指令
@@ -508,7 +513,7 @@ export class AiService implements OnModuleInit {
           // 执行工具
           let result;
           if (name.includes('local')) {
-            result = await executeTool(name, args);
+            result = await this.toolsService.executeTool(name, args);
           } else if (name === 'baidu_search' || name === 'fetch_url') {
             result = await this.baiduMcpClient.callTool({
               name,
@@ -669,7 +674,7 @@ export class AiService implements OnModuleInit {
       let result = await this.client.chat.completions.create({
         model: this.model,
         messages,
-        tools: tools,
+        tools: this.tools,
         tool_choice: 'auto',
         stream: false, // ← 关键：开启流式
       });
@@ -695,7 +700,7 @@ export class AiService implements OnModuleInit {
                 text: `正在调用: ${toolCall.function.name}`,
               }),
             });
-            res = await executeTool(
+            res = await this.toolsService.executeTool(
               toolCall.function.name,
               JSON.parse(toolCall.function.arguments),
             );
@@ -718,7 +723,7 @@ export class AiService implements OnModuleInit {
         result = await this.client.chat.completions.create({
           model: this.model,
           messages,
-          tools: tools,
+          tools: this.tools,
           tool_choice: 'auto',
         });
 
@@ -752,6 +757,7 @@ export class AiService implements OnModuleInit {
       const finalStream = await this.client.chat.completions.create({
         model: this.model,
         messages,
+        tools: this.tools,
         stream: true,
       });
 
@@ -804,47 +810,96 @@ export class AiService implements OnModuleInit {
   }
 
   // 产品定制agentSkill
+  getProductSeriesStream(categoryId: string): Observable<any> {
+    return new Observable((subscriber) => {
+      this.getProductSeries(subscriber, categoryId);
+    });
+  }
 
-  //第一步是给用户指定的需求书和该产品的介绍和需求书的填写注意事项，数据库设计的话就是产品类别表，有introduce，注意事项，以及校验文档详细内容等字段
-  async getProductSeries(categoryId: string) {
+  // 第一步：给用户返回指定产品的需求书地址、产品介绍和填写注意事项
+  async getProductSeries(subscriber: Subscriber<any>, categoryId: string) {
+    subscriber.next({
+      data: JSON.stringify({
+        type: 'progress',
+        text: '正在获取产品系列信息',
+      }),
+    });
     const res = await this.ProductService.getproductSeries(categoryId);
+
     console.log('res', res);
-    //获取对应的需求书的网络地址
+
+    // 获取对应需求书的网络地址
     const url = await this.ossService.generatePresignedUrl(res.FromPath);
+
     console.log('url', url);
+
+    subscriber.next({
+      data: JSON.stringify({
+        type: 'progress',
+        text: '正在生成产品系列信息',
+      }),
+    });
     const response = await this.client.chat.completions.create({
       model: this.model,
       messages: [
         {
           role: 'system',
-          content: `请根据该产品的需求书和其对应的填写注意事项组织一下语言返回给用用户需求书的网络地址和填写要求，注意事项等等，并引导用户把填写后的需求书发过来
-          需求书网络地址：${url}
-          产品介绍：${res.introduction}
-          注意事项：${res.precautions}
-          在不影响内容完整性的前提下，尽量简洁明了一点`,
+          content: `请根据该产品的需求书和对应的填写注意事项，
+组织语言，向用户返回需求书网络地址、产品介绍、填写要求和注意事项，
+并引导用户填写后上传需求书。
+
+需求书网络地址：${url}
+产品介绍：${res.introduction}
+注意事项：${res.precautions}
+
+在不影响内容完整性的前提下，尽量简洁明了。`,
         },
       ],
+      stream: true,
     });
-    return response.choices[0].message.content;
+
+    let fullReply = '';
+    for await (const chunk of response) {
+      const text = chunk.choices[0]?.delta?.content;
+      if (text) {
+        fullReply += text;
+        console.log('产品系列信息:', text);
+        subscriber.next({
+          data: JSON.stringify({
+            type: 'content',
+            text,
+          }),
+        });
+      }
+    }
+
+    subscriber.next({
+      data: JSON.stringify({
+        type: 'done',
+        text: '',
+      }),
+    });
+    subscriber.complete();
   }
-  //第二步就是对需求书进行针对性的校验了
-  //校验定制文档是否满足条件
+
+  // 第二步：对用户上传的需求书进行针对性校验
   checkXlsxStream = (
     categoryId: string,
-    // chatcontent: string,
-    // sessionId: string,
-    // userId: string,
+    sessionId: string,
+    userId: string,
     file,
-    // question?: string,
+    chatcontent?: string,
+    question?: string,
   ): Observable<any> => {
     return new Observable((subscriber) => {
-      this.checkXlsx(
+      // 调用异步方法
+      void this.checkXlsx(
         subscriber,
-        // question ? question : '',
+        question?.trim() ? question : '文档校验',
         categoryId,
-        // sessionId,
-        // chatcontent, //这个就是第一步当中发给用户的产品介绍和注意事项什么的
-        // userId,
+        sessionId,
+        chatcontent?.trim() ? chatcontent : null,
+        userId,
         file,
       );
     });
@@ -852,188 +907,387 @@ export class AiService implements OnModuleInit {
 
   async checkXlsx(
     subscriber: Subscriber<any>,
-    // question: string,
+    question: string,
     categoryId: string,
-    // sessionId: string,
-    // chatcontent: string,
-    // userId: string,
+    sessionId: string,
+    chatcontent: string | null,
+    userId: string,
     file,
   ) {
     try {
-      //3.通过产品系列id来获取校验文档详细内容
+      // ==========================================
+      // 第一部分：读取并处理历史对话
+      // ==========================================
+
+      const historylist = await this.prisma.chat.findMany({
+        where: {
+          sessionId,
+        },
+        orderBy: {
+          createdAt: 'asc',
+        },
+      });
+
+      // 判断是否为新会话
+      const isNewSession = historylist.length === 0;
+
+      // 只有新会话才保存第一步的产品介绍
+      if (isNewSession && chatcontent) {
+        await this.prisma.chat.create({
+          data: {
+            content: chatcontent,
+            role: 'assistant',
+            sessionId,
+            userId,
+          },
+        });
+      }
+
+      // 只有用户确实提出了问题，才保存用户消息
+      if (question) {
+        await this.prisma.chat.create({
+          data: {
+            content: question,
+            role: 'user',
+            sessionId,
+            userId,
+          },
+        });
+      }
+
+      // ==========================================
+      // 第二部分：查询当前产品的校验文档
+      // ==========================================
+
       const doc = await this.ProductService.getproductSeries(categoryId);
+
       subscriber.next({
         data: JSON.stringify({
           type: 'progress',
           text: `已查询${doc.name}的校验定制文档`,
         }),
       });
-      // console.log('doc', doc);
-      //后续会在这里添加历史对话记录，实现上下文对话记忆功能
-      // 1.提取文件内容
+
+      // ==========================================
+      // 第三部分：提取用户上传的需求书内容
+      // ==========================================
+
       const result = await this.knowledgeService.extractText(file);
-      console.log('result', result);
+
+      console.log('提取的文件内容：', result);
+
+      if (!result || !String(result).trim()) {
+        throw new Error('未能从上传的文件中提取到有效内容');
+      }
 
       subscriber.next({
         data: JSON.stringify({
           type: 'progress',
-          text: `正在结构化需求书`,
+          text: '正在结构化需求书',
         }),
       });
-      //2.调用大模型来结构化文件内容
+
+      // ==========================================
+      // 第四部分：调用大模型，将需求书结构化
+      // ==========================================
+
+      // 这里使用对象保存参考结构，后续修改字段更方便
+      const referenceTemplate = {
+        sheet名称: '拉绳传感器',
+
+        产品技术要求: {
+          产品类型: '倾角传感器',
+          版本号: 'V1.6 20251120',
+          客户名称: '',
+          应用设备: '',
+          产品型号: '',
+
+          外观: {
+            选项: ['DL-INC', 'DL-INS'],
+            选择: '',
+          },
+
+          测量范围: {
+            选项: ['090（±90°）', '180(±180°)', '360(0°~360°)', '其他（）'],
+            选择: '',
+          },
+
+          测量方式: {
+            选项: ['单轴（X）', '双轴（Y）'],
+            选择: '',
+          },
+
+          '输出信号/协议': {
+            选项: [
+              'CANopen(CN)',
+              'CANopenSafety(S)',
+              '4-20MA(I1)',
+              '20-4mA（I2）',
+              '0-10V(V5) *',
+              '0.5-4.5V(V1)',
+              '0-5V(V3) *',
+              '1-5V(V4) *',
+              '2路4-20MA（2I）',
+            ],
+            选择: '',
+          },
+
+          倾角类型: {
+            选项: ['静态型（T）', '动态型（D）'],
+            选择: '',
+          },
+
+          电气接口: {
+            选项: [
+              'M12 A型5芯公头（M12C）默认',
+              'M12 A型8芯公头(M12E)',
+              '电缆出线XXXcm(LXXX)',
+            ],
+            选择: '',
+          },
+
+          M12连接器卡口: {
+            选项: ['弯头连接器电缆朝左(默认)', '弯头连接器电缆朝右'],
+            选择: '',
+          },
+
+          其他定制要求: '',
+          客户要求: '无',
+
+          '配件要求（单套）': {
+            连接线类型: '五芯母头连接线：（线束单独销售）',
+
+            '弯头/直头': {
+              选项: ['弯头', '直头'],
+              选择: '',
+            },
+
+            数量: {
+              选项: ['数量:1', '数量:2', '数量:（）'],
+              选择: '',
+            },
+
+            线长: {
+              选项: ['线长:2000mm', '线长:290mm'],
+              选择: '',
+            },
+
+            其他配件: '无',
+          },
+        },
+
+        连接线常规物料: [
+          {
+            物料代码: 'D.5.L.0034-MB29100',
+            物料名称: 'M12五芯连接器-弯头-母-A',
+            规格型号: 'M12五芯连接器-弯头-母，线长290mm，5*0.5mm2',
+          },
+          {
+            物料代码: 'D.5.L.0039-MB29100',
+            物料名称: 'M12五芯连接器-直头-母-A',
+            规格型号: 'M12五芯连接器-直头-母，线长290mm，5*0.5mm2',
+          },
+          {
+            物料代码: 'D.5.L.0064-MB20205',
+            物料名称: 'M12五芯连接器-直头-母-A-2M',
+            规格型号: 'M12五芯连接器-直头-母，线长2000mm，5*0.5mm2',
+          },
+          {
+            物料代码: 'D.5.L.0074-MB20205',
+            物料名称: 'M12五芯连接器-弯头-母-A-2M',
+            规格型号: 'M12五芯连接器-弯头-母，线长2000mm，5*0.5mm2',
+          },
+        ],
+
+        变更历史: [
+          {
+            序: 1,
+            变更原因: '增加“*作为非标产品，可定制”描述',
+            拟制人: '谢知节',
+            版本: 'V1.6',
+            拟制日期: '2025年11月20日',
+          },
+        ],
+      };
+
       const content = await this.client.chat.completions.create({
         model: this.model,
         messages: [
           {
             role: 'system',
-            content: `请将文件内容进行结构化，并返回结构化后的内容。
-              文件内容：${result},
-              参考示例：{
-  "sheet名称": "拉绳传感器",
-  "产品技术要求": {
-    "产品类型": "倾角传感器",
-    "版本号": "V1.6 20251120",
-    "客户名称": "",
-    "应用设备": "",
-    "产品型号": "",
-    "外观": {
-      "选项": ["DL-INC", "DL-INS"],
-      "选择": ""
-    },
-    "测量范围": {
-      "选项": ["090（±90°）", "180(±180°)", "360(0°~360°)", "其他（）"],
-      "选择": ""
-    },
-    "测量方式": {
-      "选项": ["单轴（X）", "双轴（Y）"],
-      "选择": ""
-    },
-    "输出信号/协议": {
-      "选项": [
-        "CANopen(CN)",
-        "CANopenSafety(S)",
-        "4-20MA(I1)",
-        "20-4mA（I2）",
-        "0-10V(V5) *",
-        "0.5-4.5V(V1)",
-        "0-5V(V3) *",
-        "1-5V(V4) *",
-        "2路4-20MA（2I）"
-      ],
-      "选择": ""
-    },
-    "倾角类型": {
-      "选项": ["静态型（T）", "动态型（D）"],
-      "选择": ""
-    },
-    "电气接口": {
-      "选项": [
-        "M12 A型5芯公头（M12C）默认",
-        "M12 A型8芯公头(M12E)",
-        "电缆出线XXXcm(LXXX)"
-      ],
-      "选择": ""
-    },
-    "M12连接器卡口": {
-      "选项": ["弯头连接器电缆朝左(默认)", "弯头连接器电缆朝右"],
-      "选择": ""
-    },
-    "其他定制要求": "",
-    "客户要求": "无",
-    "配件要求（单套）": {
-      "连接线类型": "五芯母头连接线：（线束单独销售）",
-      "弯头/直头": {
-        "选项": ["弯头", "直头"],
-        "选择": ""
-      },
-      "数量": {
-        "选项": ["数量:1", "数量:2", "数量:（）"],
-        "选择": ""
-      },
-      "线长": {
-        "选项": ["线长:2000mm", "线长:290mm"],
-        "选择": ""
-      },
-      "其他配件": "无"
-    }
-  },
-  "连接线常规物料": [
-    {
-      "物料代码": "D.5.L.0034-MB29100",
-      "物料名称": "M12五芯连接器-弯头-母-A",
-      "规格型号": "M12五芯连接器-弯头-母，线长290mm，5*0.5mm2"
-    },
-    {
-      "物料代码": "D.5.L.0039-MB29100",
-      "物料名称": "M12五芯连接器-直头-母-A",
-      "规格型号": "M12五芯连接器-直头-母，线长290mm，5*0.5mm2"
-    },
-    {
-      "物料代码": "D.5.L.0064-MB20205",
-      "物料名称": "M12五芯连接器-直头-母-A-2M",
-      "规格型号": "M12五芯连接器-直头-母，线长2000mm，5*0.5mm2"
-    },
-    {
-      "物料代码": "D.5.L.0074-MB20205",
-      "物料名称": "M12五芯连接器-弯头-母-A-2M",
-      "规格型号": "M12五芯连接器-弯头-母，线长2000mm，5*0.5mm2"
-    }
-  ],
-  "变更历史": [
-    {
-      "序": 1,
-      "变更原因": "增加“*作为非标产品，可定制”描述",
-      "拟制人": "谢知节",
-      "版本": "V1.6",
-      "拟制日期": "2025年11月20日"
-    }
-  ]
-}`,
+            content: `你是一个需求书结构化助手。
+
+请根据用户上传的需求书内容，将其整理成结构化 JSON。
+
+要求：
+1. 严格根据原始文件内容提取信息，不要凭空编造。
+2. 尽可能保留原始字段、参数、型号、物料代码和技术要求。
+3. 参考示例的字段结构组织结果。
+4. 未填写的字段保留为空字符串，或按照示例保留空的“选择”字段。
+5. 如果文件内容中存在示例之外的重要字段，也需要保留。
+6. 只返回合法 JSON，不要使用 Markdown 代码块，不要添加额外解释。
+
+需求书原始内容：
+${String(result)}
+
+参考 JSON 结构：
+${JSON.stringify(referenceTemplate, null, 2)}`,
           },
         ],
       });
-      console.log('content', content.choices[0].message.content);
 
-      //判断文件内容是否符合要求
+      const structuredContent = content.choices[0]?.message?.content;
+
+      if (!structuredContent?.trim()) {
+        throw new Error('大模型未能生成有效的需求书结构化内容');
+      }
+
+      console.log('结构化后的需求书：', structuredContent);
+
+      // ==========================================
+      // 第五部分：构造本次校验请求的消息
+      // ==========================================
+
+      // 只将数据库中合法的 user / assistant 消息放进历史上下文
+      const historyMessages: OpenAI.Chat.Completions.ChatCompletionMessageParam[] =
+        historylist
+          .filter((msg) => msg.role === 'user' || msg.role === 'assistant')
+          .map((msg) => ({
+            role: msg.role as 'user' | 'assistant',
+            content: msg.content,
+          }));
+
+      // 先构建 system 消息，其中包含本次需求书和校验标准
+      const messages: OpenAI.Chat.Completions.ChatCompletionMessageParam[] = [
+        {
+          role: 'system',
+          content: `你是一个专业的产品需求书校验助手。
+
+请严格依据提供的校验文档判断需求书是否符合要求。
+
+【校验文档内容】
+${
+  typeof doc.verificationDocuments === 'string'
+    ? doc.verificationDocuments
+    : JSON.stringify(doc.verificationDocuments)
+}
+
+【校验要求】
+1. 按照校验文档逐项检查需求书。
+2. 区分已填写的信息、未填写的信息和不符合要求的信息。
+3. 不要将未填写的信息擅自视为已满足要求。
+4. 不要凭空编造产品参数或校验规则。
+5. 如果校验不通过，明确指出具体字段、问题原因和修改建议。
+6. 如果校验通过，告知用户可以将需求书发送至 123321@qq.com，
+   或拨打 400-123-4567 咨询。
+7. 如果校验不通过，引导用户按照建议修改后重新上传。
+8. 在不影响内容完整性的前提下，尽量简洁明了。`,
+        },
+
+        // 历史对话
+        ...historyMessages,
+
+        // 仅新会话补充产品介绍，避免重复追加
+        ...(isNewSession && chatcontent
+          ? [
+              {
+                role: 'assistant' as const,
+                content: chatcontent,
+              },
+            ]
+          : []),
+
+        // 当前用户问题放在最后
+        ...(question
+          ? [
+              {
+                role: 'user' as const,
+                content: `【需求书结构化内容】
+${structuredContent}，用户的发送的内容是${question}`,
+              },
+            ]
+          : [
+              {
+                role: 'user' as const,
+                content: `【需求书结构化内容】
+${structuredContent}`,
+              },
+            ]),
+      ];
+
+      // ==========================================
+      // 第六部分：调用大模型，流式返回校验结果
+      // ==========================================
+
+      console.log('校验消息列表：', messages);
+      subscriber.next({
+        data: JSON.stringify({
+          type: 'progress',
+          text: '正在根据校验文档检查需求书',
+        }),
+      });
+
       const stream = await this.client.chat.completions.create({
         model: this.model,
-        messages: [
-          {
-            role: 'system',
-            content: `请根据校验文档来判断需求书内容是否符合要求。
-              需求书内容：${content.choices[0].message.content}
-              校验文档内容：${doc.verificationDocuments},
-              如果校验通过则引导用户发送该需求书到123321@qq.com邮箱，或者拨打电话 400-123-4567进行咨询。
-              如果校验不通过则返回错误信息，并给出建议，并引导用户发送改后的需求书再次发送给校验。
-              在不影响内容完整性的前提下，尽量简洁明了一点`,
-          },
-        ],
+        messages,
         stream: true,
       });
+
       let total = '';
+
       for await (const chunk of stream) {
-        const content = chunk.choices?.[0]?.delta?.content;
-        if (content) {
-          total += content;
-          console.log('最终回答:', content);
+        const text = chunk.choices?.[0]?.delta?.content;
+
+        if (text) {
+          total += text;
+
           subscriber.next({
             data: JSON.stringify({
               type: 'content',
-              text: content,
+              text,
             }),
           });
         }
       }
+
+      // ==========================================
+      // 第七部分：先保存最终回答，再通知前端完成
+      // ==========================================
+
+      await this.prisma.chat.create({
+        data: {
+          content: total,
+          role: 'assistant',
+          sessionId,
+          userId,
+        },
+      });
+
+      // 完整回答已保存，最后再发送 done
       subscriber.next({
         data: JSON.stringify({
           type: 'done',
           text: '',
         }),
       });
+
       subscriber.complete();
-      console.log('total', total);
+
+      console.log('需求书最终校验结果：', total);
     } catch (error) {
-      console.error('Error:', error);
+      console.error('需求书校验失败：', error);
+
+      // 将异常转换成 SSE 错误事件，让前端能够感知失败
+      if (!subscriber.closed) {
+        subscriber.next({
+          data: JSON.stringify({
+            type: 'error',
+            text: '需求书校验失败，请检查文件后重试。',
+          }),
+        });
+
+        subscriber.complete();
+      }
     }
   }
 }
