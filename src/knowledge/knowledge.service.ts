@@ -83,6 +83,8 @@ export class KnowledgeService implements OnModuleInit {
         sparse_vectors: {
           sparse: {
             modifier: 'idf',
+            //modifier: 'idf'：这是关键配置。它告诉 Qdrant 在查询时自动计算并应用逆文档频率（IDF）权重，这是实现 BM25 类排序所必需的。
+            // 作用：IDF 会让稀有词（如“量子纠缠”）的权重更高，而常见词（如“的”、“是”）的权重更低。没有这个配置，所有词的权重将一视同仁，导致关键词匹配的效果大打折扣。
           },
         },
       });

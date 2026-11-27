@@ -15,7 +15,13 @@ async function bootstrap() {
   // 2. 全局自动校验请求参数，过滤前端非法多余字段，防脏数据、防越权
   //   想要校验生效，必须先安装包：
   // pnpm install class-validator class-transformer
-  app.useGlobalPipes(new ValidationPipe({ whitelist: true }));
+  app.useGlobalPipes(
+    new ValidationPipe({
+      // transform: true, //开启 DTO 转换，让请求数据能够转换为 DTO 类实例，并应用相应的字段转换规则。
+      whitelist: true, //删除 DTO 中没有校验装饰器声明的额外属性。
+      // forbidNonWhitelisted: true, //如果用户传入额外属性，不是简单删除，而是直接返回校验错误。
+    }),
+  );
   // 1. 开启跨域，前端能正常调接口
   app.enableCors();
   // 内存监控

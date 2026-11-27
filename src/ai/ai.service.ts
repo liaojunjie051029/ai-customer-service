@@ -33,6 +33,11 @@ export class AiService implements OnModuleInit {
     this.model = process.env.LLM_MODEL || 'qwen3.7-flash-2026-07-15';
   }
   private get tools() {
+    //使用了 get 关键字，意味着 tools 虽然看起来像一个属性，但实际上是一个方法。
+
+    // 调用方式：在你的类内部，你直接写 this.tools 就可以获取数据，不需要加括号写成 this.tools()。
+
+    // 作用：它把内部复杂的逻辑封装了起来，对外（或对类内）暴露成一个简单的变量。
     return this.toolsService.getDefinitions();
   }
 
@@ -730,6 +735,9 @@ export class AiService implements OnModuleInit {
         aiMessage = result.choices[0].message;
         console.log('aimessage', aiMessage);
       }
+      if (!aiMessage.tool_calls) {
+        messages.push(aiMessage);
+      }
 
       subscriber.next({
         data: JSON.stringify({
@@ -757,7 +765,7 @@ export class AiService implements OnModuleInit {
       const finalStream = await this.client.chat.completions.create({
         model: this.model,
         messages,
-        tools: this.tools,
+        // tools: this.tools,
         stream: true,
       });
 

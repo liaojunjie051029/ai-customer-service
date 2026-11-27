@@ -1,0 +1,1254 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI客服项目架构设计-上一轮</title>
+<style>
+  :root { color-scheme: light; }
+  body { margin: 0; background: #f4f6f8; color: #1f2937; font-family: "Microsoft YaHei", "Segoe UI", sans-serif; }
+  main { max-width: 1180px; margin: 28px auto; padding: 0 22px 48px; }
+  h1 { font-size: 28px; margin: 0 0 8px; color: #111827; }
+  .subtitle { color: #6b7280; margin-bottom: 24px; }
+  .panel { background: #fff; border: 1px solid #d9dee7; border-radius: 10px; padding: 22px; margin: 18px 0; box-shadow: 0 2px 10px rgba(15,23,42,.05); }
+  .panel h2 { margin: 0 0 12px; font-size: 20px; color: #111827; }
+  pre.original { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font: 14px/1.75 "Microsoft YaHei", Consolas, monospace; color: #1f2937; }
+  .diagram-wrap { overflow-x: auto; border: 1px solid #e5e7eb; border-radius: 8px; background: #fbfcfe; padding: 10px; }
+  svg { display: block; min-width: 980px; width: 100%; height: auto; }
+  .caption { color: #6b7280; font-size: 13px; margin-top: 8px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>AI 客服项目架构设计（上一轮原文）</h1>
+  <div class="subtitle">包含上一轮完整文字内容，以及其中两张架构流程图的内嵌图片。</div>
+
+  <section class="panel">
+    <h2>架构总图</h2>
+    <div class="diagram-wrap">
+      <svg viewBox="0 0 1240 700" role="img" aria-label="AI客服项目整体架构图">
+        <defs>
+          <marker id="arrow1" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto"><path d="M0,0 L10,3 L0,6 Z" fill="#526581"/></marker>
+          <style>
+            .box { stroke:#526581; stroke-width:2; rx:12; ry:12; }
+            .title { font:600 19px "Microsoft YaHei", sans-serif; fill:#102a43; }
+            .small { font:14px "Microsoft YaHei", sans-serif; fill:#334e68; }
+            .line { stroke:#526581; stroke-width:2.2; fill:none; marker-end:url(#arrow1); }
+            .dash { stroke:#8193a8; stroke-width:2; stroke-dasharray:8 7; fill:none; marker-end:url(#arrow1); }
+          </style>
+        </defs>
+        <rect x="30" y="45" width="170" height="75" class="box" fill="#e8f1fb"/>
+        <text x="115" y="78" text-anchor="middle" class="title">客户前端</text>
+        <text x="115" y="103" text-anchor="middle" class="small">文本 / 图片 / 文件</text>
+        <rect x="30" y="205" width="170" height="75" class="box" fill="#f0ebff"/>
+        <text x="115" y="238" text-anchor="middle" class="title">企业管理后台</text>
+        <text x="115" y="263" text-anchor="middle" class="small">资料 / 规则 / 评测</text>
+        <rect x="270" y="105" width="170" height="75" class="box" fill="#fff4db"/>
+        <text x="355" y="138" text-anchor="middle" class="title">统一 API 层</text>
+        <text x="355" y="163" text-anchor="middle" class="small">认证 / 限流 / 路由</text>
+        <rect x="500" y="35" width="210" height="105" class="box" fill="#dff6ee"/>
+        <text x="605" y="72" text-anchor="middle" class="title">对话 Agent</text>
+        <text x="605" y="98" text-anchor="middle" class="small">路由 / 工作流 / 工具</text>
+        <text x="605" y="121" text-anchor="middle" class="small">回答 / 转人工</text>
+        <rect x="500" y="190" width="210" height="105" class="box" fill="#e7f2ff"/>
+        <text x="605" y="227" text-anchor="middle" class="title">知识与数据中控</text>
+        <text x="605" y="253" text-anchor="middle" class="small">导入 / 审核 / 检索</text>
+        <text x="605" y="276" text-anchor="middle" class="small">版本 / 发布 / 回滚</text>
+        <rect x="500" y="345" width="210" height="105" class="box" fill="#fff0e5"/>
+        <text x="605" y="382" text-anchor="middle" class="title">选型与需求书</text>
+        <text x="605" y="408" text-anchor="middle" class="small">表单 / 规则 / 匹配</text>
+        <text x="605" y="431" text-anchor="middle" class="small">生成 / 校验 / 提交</text>
+        <rect x="500" y="500" width="210" height="105" class="box" fill="#f2eaff"/>
+        <text x="605" y="537" text-anchor="middle" class="title">评测与中控</text>
+        <text x="605" y="563" text-anchor="middle" class="small">Trace / 评测 / 反馈</text>
+        <text x="605" y="586" text-anchor="middle" class="small">Token / 成本 / 监控</text>
+        <rect x="815" y="45" width="175" height="75" class="box" fill="#fef3c7"/>
+        <text x="902" y="78" text-anchor="middle" class="title">工具与 MCP</text>
+        <text x="902" y="103" text-anchor="middle" class="small">外部搜索 / 自建工具</text>
+        <rect x="815" y="180" width="175" height="75" class="box" fill="#ecfdf5"/>
+        <text x="902" y="213" text-anchor="middle" class="title">人工接管</text>
+        <text x="902" y="238" text-anchor="middle" class="small">工单 / 审核 / 协同</text>
+        <rect x="815" y="315" width="175" height="75" class="box" fill="#f3f4f6"/>
+        <text x="902" y="348" text-anchor="middle" class="title">模型与成本网关</text>
+        <text x="902" y="373" text-anchor="middle" class="small">模型路由 / 配额</text>
+        <rect x="815" y="450" width="175" height="75" class="box" fill="#f3f4f6"/>
+        <text x="902" y="483" text-anchor="middle" class="title">大模型服务</text>
+        <text x="902" y="508" text-anchor="middle" class="small">推理 / 多模态</text>
+        <rect x="1030" y="115" width="175" height="75" class="box" fill="#f8fafc"/>
+        <text x="1117" y="148" text-anchor="middle" class="title">PostgreSQL</text>
+        <text x="1117" y="173" text-anchor="middle" class="small">业务状态 / 配置</text>
+        <rect x="1030" y="250" width="175" height="75" class="box" fill="#f8fafc"/>
+        <text x="1117" y="283" text-anchor="middle" class="title">Qdrant</text>
+        <text x="1117" y="308" text-anchor="middle" class="small">向量索引</text>
+        <rect x="1030" y="385" width="175" height="75" class="box" fill="#f8fafc"/>
+        <text x="1117" y="418" text-anchor="middle" class="title">对象存储</text>
+        <text x="1117" y="443" text-anchor="middle" class="small">原始文档 / 媒体</text>
+        <path d="M200 82 L270 130" class="line"/>
+        <path d="M200 242 L270 155" class="line"/>
+        <path d="M440 130 L500 90" class="line"/>
+        <path d="M440 145 L500 230" class="line"/>
+        <path d="M440 160 L500 385" class="line"/>
+        <path d="M605 140 L605 190" class="line"/>
+        <path d="M605 295 L605 345" class="line"/>
+        <path d="M605 450 L605 500" class="dash"/>
+        <path d="M710 88 L815 82" class="line"/>
+        <path d="M710 110 L815 215" class="line"/>
+        <path d="M710 130 L815 350" class="line"/>
+        <path d="M710 380 L815 350" class="line"/>
+        <path d="M710 540 L815 350" class="dash"/>
+        <path d="M902 390 L902 450" class="line"/>
+        <path d="M990 150 L1030 150" class="line"/>
+        <path d="M990 285 L1030 285" class="line"/>
+        <path d="M990 420 L1030 420" class="line"/>
+        <path d="M710 235 L1030 285" class="dash"/>
+        <path d="M710 250 L1030 420" class="dash"/>
+      </svg>
+    </div>
+    <div class="caption">整体模块关系图：业务模块通过统一接口和共享基础能力协作。</div>
+  </section>
+
+  <section class="panel">
+    <h2>对话 Agent 流程图</h2>
+    <div class="diagram-wrap">
+      <svg viewBox="0 0 1120 620" role="img" aria-label="对话Agent总流程图">
+        <defs>
+          <marker id="arrow2" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto"><path d="M0,0 L10,3 L0,6 Z" fill="#526581"/></marker>
+          <style>
+            .box2 { stroke:#526581; stroke-width:2; rx:12; ry:12; }
+            .t2 { font:600 18px "Microsoft YaHei", sans-serif; fill:#102a43; }
+            .s2 { font:14px "Microsoft YaHei", sans-serif; fill:#334e68; }
+            .l2 { stroke:#526581; stroke-width:2.2; fill:none; marker-end:url(#arrow2); }
+          </style>
+        </defs>
+        <rect x="40" y="260" width="155" height="75" class="box2" fill="#e8f1fb"/>
+        <text x="117" y="293" text-anchor="middle" class="t2">用户消息</text>
+        <text x="117" y="318" text-anchor="middle" class="s2">文本 / 图片 / 文件</text>
+        <rect x="250" y="260" width="165" height="75" class="box2" fill="#fff4db"/>
+        <text x="332" y="293" text-anchor="middle" class="t2">输入预处理</text>
+        <text x="332" y="318" text-anchor="middle" class="s2">保存 / 解析 / 识别</text>
+        <rect x="470" y="260" width="175" height="75" class="box2" fill="#ffe8e8"/>
+        <text x="557" y="293" text-anchor="middle" class="t2">范围与风险判断</text>
+        <text x="557" y="318" text-anchor="middle" class="s2">权限 / 安全 / 限流</text>
+        <rect x="700" y="260" width="175" height="75" class="box2" fill="#dff6ee"/>
+        <text x="787" y="293" text-anchor="middle" class="t2">意图与实体识别</text>
+        <text x="787" y="318" text-anchor="middle" class="s2">产品 / 意图 / 槽位</text>
+        <rect x="930" y="260" width="150" height="75" class="box2" fill="#e7f2ff"/>
+        <text x="1005" y="293" text-anchor="middle" class="t2">选择工作流</text>
+        <text x="1005" y="318" text-anchor="middle" class="s2">问答 / 排查 / 推荐</text>
+        <path d="M195 297 L250 297" class="l2"/>
+        <path d="M415 297 L470 297" class="l2"/>
+        <path d="M645 297 L700 297" class="l2"/>
+        <path d="M875 297 L930 297" class="l2"/>
+        <rect x="90" y="80" width="205" height="75" class="box2" fill="#fef3c7"/>
+        <text x="192" y="113" text-anchor="middle" class="t2">无关问题</text>
+        <text x="192" y="138" text-anchor="middle" class="s2">拒答并引导回客服范围</text>
+        <rect x="350" y="80" width="205" height="75" class="box2" fill="#ecfdf5"/>
+        <text x="452" y="113" text-anchor="middle" class="t2">缺少信息</text>
+        <text x="452" y="138" text-anchor="middle" class="s2">追问并等待用户</text>
+        <rect x="610" y="80" width="205" height="75" class="box2" fill="#fee2e2"/>
+        <text x="712" y="113" text-anchor="middle" class="t2">必须人工</text>
+        <text x="712" y="138" text-anchor="middle" class="s2">创建接管记录</text>
+        <path d="M557 260 L192 155" class="l2"/>
+        <path d="M557 260 L452 155" class="l2"/>
+        <path d="M557 260 L712 155" class="l2"/>
+        <rect x="805" y="410" width="205" height="75" class="box2" fill="#f0ebff"/>
+        <text x="907" y="443" text-anchor="middle" class="t2">调用知识与工具</text>
+        <text x="907" y="468" text-anchor="middle" class="s2">检索 / MCP / 业务工具</text>
+        <rect x="530" y="510" width="205" height="75" class="box2" fill="#fff0e5"/>
+        <text x="632" y="543" text-anchor="middle" class="t2">证据与安全检查</text>
+        <text x="632" y="568" text-anchor="middle" class="s2">来源 / 版本 / 风险</text>
+        <rect x="245" y="410" width="205" height="75" class="box2" fill="#dff6ee"/>
+        <text x="347" y="443" text-anchor="middle" class="t2">生成并发送回答</text>
+        <text x="347" y="468" text-anchor="middle" class="s2">引用证据 / 结果</text>
+        <rect x="30" y="510" width="205" height="75" class="box2" fill="#fee2e2"/>
+        <text x="132" y="543" text-anchor="middle" class="t2">知识缺口或转人工</text>
+        <text x="132" y="568" text-anchor="middle" class="s2">记录原因与上下文</text>
+        <path d="M1005 335 L907 410" class="l2"/>
+        <path d="M907 485 L735 540" class="l2"/>
+        <path d="M530 548 L450 475" class="l2"/>
+        <path d="M530 565 L235 548" class="l2"/>
+        <path d="M245 447 L195 447 L195 335" class="l2"/>
+      </svg>
+    </div>
+    <div class="caption">对话 Agent 的主循环：先判断范围和风险，再进入受控工作流。</div>
+  </section>
+
+  <section class="panel">
+    <h2>上一轮完整文字</h2>
+    <pre class="original">对。下面把当前项目整理成一份可以直接作为开发蓝图的架构基线。先强调一个决定：
+
+&gt; 四个模块是逻辑模块，不建议现在拆成四个微服务。第一版采用 NestJS 模块化单体，配合异步 Worker，更适合你当前阶段。
+
+## 一、整体架构
+
+```mermaid
+flowchart LR
+    C[客户前端] --> API[统一 API 层]
+    A[企业管理后台] --> API
+
+    API --> D[对话 Agent 模块]
+    API --> S[产品选型与需求书模块]
+
+    D --> K[知识与数据中控]
+    S --> K
+
+    D --> T[工具与 MCP 适配层]
+    D --> H[人工接管服务]
+
+    D -.运行事件.-> E[评测与中控模块]
+    S -.运行事件.-> E
+    K -.数据与检索事件.-> E
+
+    D --> G[模型与成本网关]
+    S --> G
+    G --> L[大模型服务]
+
+    K --> DB[(PostgreSQL)]
+    K --> V[(Qdrant)]
+    K --> O[(对象存储)]
+    E --> DB
+    D --> DB
+    S --> DB
+```
+
+四个模块的核心边界：
+
+| 模块 | 负责什么 | 不负责什么 |
+|---|---|---|
+| 知识与数据中控 | 数据接入、清洗、审核、存储、检索、发布 | 不决定用户最终怎么回复 |
+| 对话 Agent | 理解问题、路由流程、调用工具、组织回答、转人工 | 不负责人工整理原始资料 |
+| 产品选型与需求书 | 表单、选型规则、需求书生成与校验 | 不承担普通客服对话 |
+| 评测与中控 | Trace、评测、反馈、成本、Token、监控 | 不直接回答客户问题 |
+
+---
+
+# 模块一：知识与数据中控
+
+## 1.1 模块目标
+
+它不是单纯的“向量数据库”，而是整个系统的知识来源和数据中控。
+
+需要解决：
+
+- 企业资料如何导入；
+- 产品信息如何结构化；
+- 文档如何切分和索引；
+- 图片、视频如何关联产品；
+- 哪些内容可以正式发布；
+- Agent 如何拿到可靠证据；
+- 知识如何更新、回滚和废弃；
+- 知识库没有答案时如何形成反馈。
+
+## 1.2 内部子模块
+
+```text
+数据接入层
+  ├─ 文件上传
+  ├─ Excel / JSON / CSV 导入
+  ├─ PDF / Word 解析
+  ├─ 图片和视频资源登记
+  └─ 外部数据导入
+
+数据标准化层
+  ├─ 字段映射
+  ├─ 产品型号统一
+  ├─ 单位统一
+  ├─ 别名处理
+  ├─ 版本处理
+  └─ 数据质量校验
+
+知识存储层
+  ├─ 产品主数据
+  ├─ 产品参数
+  ├─ 文档
+  ├─ 故障排查流程
+  ├─ 历史案例
+  ├─ 图片视频
+  └─ 人工审核记录
+
+索引层
+  ├─ 结构化查询
+  ├─ 关键词检索
+  ├─ 向量检索
+  ├─ 混合检索
+  ├─ 重排序
+  └─ 元数据过滤
+
+知识治理层
+  ├─ 草稿
+  ├─ 审核
+  ├─ 发布
+  ├─ 版本控制
+  ├─ 回滚
+  └─ 知识缺口管理
+```
+
+## 1.3 核心数据对象
+
+### 产品主数据
+
+```text
+Product
+- id
+- model
+- name
+- category
+- aliases
+- version
+- status
+- description
+- tenant_id
+```
+
+### 产品参数
+
+```text
+ProductSpec
+- product_id
+- field_name
+- field_value
+- unit
+- data_type
+- source_document_id
+- version
+```
+
+参数既可以用 JSONB 存储，也可以把常用字段单独结构化。涉及精确筛选的字段不能只放在向量库里。
+
+### 文档
+
+```text
+Document
+- id
+- title
+- type
+- product_ids
+- version
+- language
+- effective_from
+- effective_to
+- source_url
+- status
+```
+
+### 文档内容块
+
+```text
+DocumentChunk
+- id
+- document_id
+- heading_path
+- content
+- chunk_type
+- metadata
+- embedding_id
+```
+
+### 故障排查流程
+
+```text
+TroubleshootingProcedure
+- id
+- product_id
+- symptom
+- error_codes
+- risk_level
+- steps
+- expected_results
+- stop_conditions
+- handoff_conditions
+- review_status
+```
+
+### 历史案例
+
+```text
+TroubleshootingCase
+- id
+- product_id
+- symptom
+- confirmed_cause
+- solution_steps
+- result
+- applicable_conditions
+- source
+- reviewer
+- status
+```
+
+### 媒体资源
+
+```text
+MediaAsset
+- id
+- type
+- url
+- product_id
+- title
+- description
+- language
+- version
+- status
+```
+
+## 1.4 数据导入流程
+
+```mermaid
+flowchart LR
+    A[上传原始资料] --> B[创建导入批次]
+    B --> C[解析文件]
+    C --> D[字段映射与标准化]
+    D --> E[数据质量校验]
+    E --> F{是否通过}
+    F -- 否 --> G[返回错误与缺失字段]
+    G --> D
+    F -- 是 --> H[进入审核]
+    H --> I{是否批准}
+    I -- 否 --> J[退回修改]
+    I -- 是 --> K[发布新版本]
+    K --> L[生成索引]
+    L --> M[检索回归测试]
+    M --> N[正式可用]
+```
+
+发布前必须检查：
+
+- 产品型号是否为空；
+- 产品型号是否重复；
+- 文档是否关联到具体产品；
+- 产品版本是否明确；
+- 参数单位是否统一；
+- 故障步骤是否标记风险等级；
+- 是否存在禁止客户操作的步骤；
+- 来源和审核人是否存在。
+
+## 1.5 检索流程
+
+```mermaid
+flowchart LR
+    A[Agent 查询] --> B[解析查询条件]
+    B --> C{是否能精确查询}
+    C -- 是 --> D[结构化数据库查询]
+    C -- 否 --> E[关键词检索]
+    E --> F[向量检索]
+    D --> G[合并候选结果]
+    F --> G
+    G --> H[元数据过滤]
+    H --> I[重排序]
+    I --> J[证据检查]
+    J --> K[返回证据包]
+```
+
+知识中控返回的不能只是字符串，而应该是：
+
+```text
+evidence_id
+content
+source_type
+source_title
+product_id
+version
+effective_date
+score
+citation
+```
+
+Agent 必须根据证据包生成回答。
+
+## 1.6 不同数据使用不同检索方式
+
+- 产品型号、产品参数：结构化查询；
+- FAQ、说明书：混合检索；
+- 故障步骤：按产品型号、版本、故障现象过滤后再检索；
+- 历史案例：向量召回加结构化过滤；
+- 图片视频：元数据查询，不要只靠向量相似度；
+- 产品推荐：结构化字段过滤和规则匹配。
+
+模块一的第一版完成标准：
+
+- 能上传一批产品资料；
+- 能审核并发布；
+- 能根据产品型号精确查询；
+- 能进行混合检索；
+- 返回带来源和版本的证据；
+- 支持知识缺口登记；
+- 支持重新索引和回滚。
+
+---
+
+# 模块二：对话 Agent
+
+## 2.1 模块目标
+
+对话 Agent 不应该是一个自由发挥的聊天机器人，而应该是：
+
+&gt; 一个带有范围判断、风险判断、工作流路由、工具调用和人工接管能力的对话编排器。
+
+第一版不建议多 Agent，采用：
+
+```text
+一个主 Agent
++
+多个受控业务工作流
++
+统一工具层
+```
+
+## 2.2 内部子模块
+
+```text
+消息接入层
+  ├─ 文本消息
+  ├─ 图片消息
+  ├─ 文件消息
+  └─ 多语言识别
+
+会话管理层
+  ├─ 对话历史
+  ├─ 产品上下文
+  ├─ 当前工作流状态
+  ├─ 用户语言
+  └─ 会话摘要
+
+策略判断层
+  ├─ 是否属于客服范围
+  ├─ 是否需要人工
+  ├─ 是否存在安全风险
+  ├─ 是否触发限流
+  └─ 是否允许调用工具
+
+路由层
+  ├─ 产品问答
+  ├─ 产品参数
+  ├─ 产品推荐
+  ├─ 媒体查询
+  ├─ 图片识别
+  ├─ 故障排查
+  ├─ 选型表单引导
+  └─ 转人工
+
+工作流执行层
+  ├─ 查询工作流
+  ├─ 推荐工作流
+  ├─ 图片识别工作流
+  ├─ 故障排查工作流
+  └─ 人工接管工作流
+
+工具层
+  ├─ 知识中控工具
+  ├─ 产品数据工具
+  ├─ 图片识别工具
+  ├─ MCP 工具
+  └─ 人工接管工具
+
+回答控制层
+  ├─ 证据检查
+  ├─ 输出格式控制
+  ├─ 安全检查
+  ├─ 引用来源
+  └─ 生成最终回复
+```
+
+## 2.3 对话 Agent 总流程
+
+```mermaid
+flowchart TD
+    A[用户消息] --> B[保存消息与附件]
+    B --> C[输入预处理]
+    C --> D[范围与风险判断]
+    D --> E{处理结果}
+
+    E -- 无关问题 --> F[范围内拒答]
+    E -- 必须人工 --> G[创建人工接管]
+    E -- 缺少信息 --> H[向用户追问]
+    E -- 进入业务流程 --> I[识别意图与实体]
+
+    I --> J[选择工作流]
+    J --> K[读取会话状态]
+    K --> L[调用知识或工具]
+    L --> M[证据与安全检查]
+    M --> N{是否可以回答}
+
+    N -- 否 --> O[知识缺口或转人工]
+    N -- 是 --> P[生成回答]
+    P --> Q[保存结果并发送]
+    F --> R[记录事件]
+    G --> R
+    H --> R
+    O --> R
+    Q --> R
+```
+
+## 2.4 对话状态
+
+每轮对话不应该只保存消息，还应该保存：
+
+```text
+ConversationSession
+- session_id
+- tenant_id
+- user_id
+- locale
+- product_context
+- current_workflow
+- workflow_state
+- summary
+- status
+```
+
+工作流状态可以包括：
+
+```text
+RECEIVED
+CLASSIFYING
+NEED_USER_INFO
+RETRIEVING
+WAITING_USER_RESULT
+ANSWERED
+HANDOFF_REQUIRED
+KNOWLEDGE_GAP
+CLOSED
+FAILED
+```
+
+## 2.5 主要工作流
+
+### 产品参数问答
+
+```text
+识别产品型号
+  ↓
+结构化查询产品参数
+  ↓
+必要时检索说明书
+  ↓
+检查版本和来源
+  ↓
+回答并附资料来源
+```
+
+没有可靠资料时，不能让模型补全。
+
+### 图片识别产品
+
+```text
+接收图片
+  ↓
+图片质量检查
+  ↓
+视觉识别或图片检索
+  ↓
+候选产品匹配
+  ↓
+置信度和候选差距判断
+  ├─ 高置信度：确认产品
+  ├─ 中等置信度：要求补图或型号
+  └─ 低置信度：转人工审核
+```
+
+### 产品推荐
+
+普通对话中可以做简单推荐：
+
+```text
+提取客户需求
+  ↓
+补充缺失条件
+  ↓
+查询产品目录
+  ↓
+硬约束过滤
+  ↓
+软条件排序
+  ↓
+返回候选产品及推荐依据
+```
+
+如果涉及正式选型、复杂参数、需求书，则引导到模块三。
+
+### 故障辅助排查
+
+```text
+确认产品
+  ↓
+收集故障现象
+  ↓
+读取排查流程
+  ↓
+判断风险等级
+  ↓
+执行一个低风险步骤
+  ↓
+等待用户反馈
+  ├─ 已解决：结束
+  ├─ 可继续：下一步
+  └─ 失败或高风险：转人工
+```
+
+### 无关问题
+
+```text
+识别为无关问题
+  ↓
+简短说明服务范围
+  ↓
+引导回产品咨询
+  ↓
+不调用知识库、不执行复杂工具
+```
+
+### 转人工
+
+人工接管必须生成完整交接信息：
+
+```text
+产品型号
+客户问题
+错误码
+图片和附件
+已执行步骤
+每一步的结果
+匹配到的资料
+转人工原因
+风险等级
+完整对话 ID
+```
+
+## 2.6 工具层设计
+
+Agent 不应该直接感知底层数据库，而应该调用统一工具：
+
+```text
+get_product_profile
+search_product_knowledge
+search_media_assets
+identify_product_from_image
+get_troubleshooting_procedure
+search_approved_cases
+create_handoff_case
+report_knowledge_gap
+```
+
+外部 MCP 也应该先经过适配层：
+
+```text
+MCP Client
+  ↓
+MCP Tool Adapter
+  ↓
+统一 Tool Registry
+  ↓
+Agent 调用
+```
+
+适配层统一处理：
+
+- 参数校验；
+- 权限校验；
+- 超时；
+- 重试；
+- 错误分类；
+- 调用日志；
+- Token 和成本记录。
+
+## 2.7 Agent 的限制
+
+第一版必须限制：
+
+- 单轮最大工具调用次数；
+- 单个工作流最大执行步数；
+- 单个会话最大追问次数；
+- 工具超时时间；
+- 重试次数；
+- 允许调用的工具列表；
+- 高风险操作禁止执行；
+- 没有证据时禁止生成确定性答案。
+
+---
+
+# 模块三：产品选型与需求书校验
+
+这个模块应该是独立界面，不应该塞进普通聊天流程。
+
+## 3.1 内部子模块
+
+```text
+表单配置中心
+  ├─ 字段定义
+  ├─ 字段类型
+  ├─ 必填规则
+  ├─ 条件字段
+  └─ 表单版本
+
+产品目录服务
+  ├─ 产品参数
+  ├─ 产品兼容性
+  ├─ 产品分类
+  └─ 产品生命周期
+
+规则引擎
+  ├─ 字段校验
+  ├─ 范围校验
+  ├─ 组合约束
+  ├─ 兼容性规则
+  └─ 非标判断
+
+选型引擎
+  ├─ 硬约束过滤
+  ├─ 软条件评分
+  ├─ 候选排序
+  └─ 推荐解释
+
+需求书服务
+  ├─ 需求书草稿
+  ├─ 模板渲染
+  ├─ 自动生成
+  ├─ 规则校验
+  └─ 导出与提交
+```
+
+## 3.2 产品选型流程
+
+```mermaid
+flowchart TD
+    A[打开选型表单] --> B[加载表单版本]
+    B --> C[填写客户需求]
+    C --> D[字段与格式校验]
+    D --> E{是否缺少信息}
+    E -- 是 --> F[提示补充]
+    F --> C
+    E -- 否 --> G[单位和字段标准化]
+    G --> H[硬约束过滤产品]
+    H --> I[软条件评分与排序]
+    I --> J{是否存在匹配产品}
+    J -- 否 --> K[判断是否非标]
+    K --> L[转人工或工程评估]
+    J -- 是 --> M[展示候选产品]
+    M --> N[生成需求书草稿]
+    N --> O[需求书规则校验]
+    O --> P[输出问题和修改建议]
+```
+
+## 3.3 规则类型
+
+### 字段规则
+
+```text
+字段是否必填
+字段格式是否正确
+数值是否在范围内
+单位是否正确
+```
+
+### 组合规则
+
+```text
+A 型号不能和 B 配件组合
+电压和功率必须匹配
+某产品只支持特定通讯协议
+某显示屏尺寸与控制器型号有关
+```
+
+### 非标规则
+
+```text
+参数超出标准范围
+没有产品满足全部条件
+客户要求组合不存在的功能
+客户要求修改硬件结构
+```
+
+## 3.4 大模型的正确职责
+
+大模型可以负责：
+
+- 从自然语言中提取表单字段；
+- 把用户说法映射为标准字段；
+- 解释为什么推荐某产品；
+- 生成需求书文字；
+- 解释校验错误。
+
+大模型不能独自负责：
+
+- 最终参数校验；
+- 产品兼容性判断；
+- 非标判断；
+- 最终产品定型。
+
+这些必须由结构化规则引擎决定。
+
+## 3.5 需求书状态
+
+```text
+DRAFT
+FILLING
+VALIDATING
+HAS_ERRORS
+READY_FOR_REVIEW
+SUBMITTED
+HUMAN_REVIEW
+APPROVED
+REJECTED
+```
+
+---
+
+# 模块四：评测与中控
+
+这个模块不要最后才做。完整后台可以后做，但事件记录必须从第一天就接入。
+
+## 4.1 内部子模块
+
+```text
+运行观测
+  ├─ Trace
+  ├─ Span
+  ├─ 模型调用
+  ├─ 检索记录
+  ├─ 工具调用
+  ├─ 工作流状态
+  └─ 错误日志
+
+评测系统
+  ├─ 测试集管理
+  ├─ 检索评测
+  ├─ 回答评测
+  ├─ 工作流评测
+  ├─ 安全评测
+  └─ 回归测试
+
+成本控制
+  ├─ Token 统计
+  ├─ 模型费用
+  ├─ 用户配额
+  ├─ 租户预算
+  ├─ 模型路由
+  └─ 超额降级
+
+反馈闭环
+  ├─ 用户评价
+  ├─ 人工处理结果
+  ├─ 知识缺口
+  ├─ 案例审核
+  └─ 数据发布
+```
+
+## 4.2 Trace 结构
+
+一次完整请求应该能追踪：
+
+```text
+Trace
+  ├─ Conversation
+  ├─ Agent Turn
+  │   ├─ Intent Classification
+  │   ├─ Retrieval
+  │   ├─ Tool Call
+  │   ├─ Model Call
+  │   └─ Final Response
+  └─ Cost / Latency / Error
+```
+
+每条记录至少包含：
+
+```text
+trace_id
+tenant_id
+conversation_id
+turn_id
+workflow
+model
+prompt_version
+knowledge_snapshot
+retrieval_results
+tool_name
+tool_args
+tool_result_status
+input_tokens
+output_tokens
+latency
+error_code
+```
+
+敏感参数和用户隐私需要脱敏。
+
+## 4.3 评测指标
+
+### 检索指标
+
+- Recall@K；
+- MRR；
+- 正确文档命中率；
+- 产品型号过滤准确率；
+- 案例匹配准确率。
+
+### 回答指标
+
+- 是否有证据；
+- 是否引用正确来源；
+- 是否出现幻觉；
+- 参数是否准确；
+- 是否回答了用户问题；
+- 是否正确拒答。
+
+### 工作流指标
+
+- 意图识别准确率；
+- 转人工准确率；
+- 故障排查完成率；
+- 产品推荐命中率；
+- 图片识别成功率；
+- 工具调用成功率。
+
+### 生产指标
+
+- 平均响应时间；
+- P95 响应时间；
+- 单次会话成本；
+- 每个租户成本；
+- Token 使用量；
+- 无答案率；
+- 人工接管率；
+- 重复追问率。
+
+## 4.4 成本控制流程
+
+```mermaid
+flowchart LR
+    A[Agent 请求模型] --> B[成本网关]
+    B --> C{预算是否足够}
+    C -- 否 --> D[降级、限制或转人工]
+    C -- 是 --> E[选择模型]
+    E --> F[执行模型调用]
+    F --> G[记录实际 Token]
+    G --> H[更新租户与用户用量]
+    H --> I[发送监控事件]
+```
+
+模型路由可以是：
+
+```text
+简单分类、字段提取 → 小模型
+普通知识问答 → 中等模型
+复杂故障分析、长文档总结 → 大模型
+```
+
+成本控制不能依赖 Agent 自己判断，必须由模型网关和后台策略强制执行。
+
+---
+
+# 横向基础能力
+
+这部分不是第五个业务模块，而是所有模块共用。
+
+## 1. 租户与权限
+
+所有核心数据都要带：
+
+```text
+tenant_id
+created_by
+updated_by
+```
+
+向量库也要按租户隔离，不能出现 A 公司检索到 B 公司的资料。
+
+角色可以先设计为：
+
+```text
+tenant_admin
+knowledge_editor
+knowledge_reviewer
+customer_service_operator
+customer
+```
+
+## 2. 版本与发布
+
+产品资料、规则、Prompt、工作流都需要版本：
+
+```text
+草稿 → 审核中 → 已发布 → 已废弃
+```
+
+Agent 使用的不是“最新数据库内容”，而是某个已发布知识快照。
+
+## 3. 异步任务
+
+以下任务不应该阻塞用户请求：
+
+- 文档解析；
+- 文档切分；
+- 向量生成；
+- 批量索引；
+- 案例提取；
+- 评测；
+- 知识缺口统计；
+- 成本报表生成。
+
+可以先用数据库任务表或队列实现，不必一开始引入复杂微服务。
+
+## 4. 统一错误模型
+
+所有模块统一返回：
+
+```text
+code
+message
+retryable
+user_message
+details
+trace_id
+```
+
+例如：
+
+```text
+TOOL_TIMEOUT
+RETRIEVAL_EMPTY
+KNOWLEDGE_NOT_PUBLISHED
+INVALID_ARGUMENT
+HUMAN_HANDOFF_REQUIRED
+BUDGET_EXCEEDED
+```
+
+## 5. 推荐目录结构
+
+```text
+src/
+  modules/
+    knowledge/
+      ingestion/
+      normalization/
+      catalog/
+      retrieval/
+      publication/
+      knowledge-gap/
+
+    dialogue/
+      conversation/
+      router/
+      workflows/
+      tools/
+      guardrails/
+      handoff/
+
+    selection/
+      form-schema/
+      rule-engine/
+      matching/
+      requirement-document/
+
+    evaluation/
+      tracing/
+      metrics/
+      datasets/
+      cost/
+      feedback/
+
+  shared/
+    auth/
+    tenancy/
+    events/
+    model-gateway/
+    tool-runtime/
+    storage/
+    errors/
+    config/
+```
+
+---
+
+# 推荐实施顺序
+
+## 第 0 阶段：公共基础
+
+先完成：
+
+- 统一错误结构；
+- `tenant_id`；
+- `trace_id`；
+- 模型网关；
+- 工具注册协议；
+- 事件记录结构；
+- 基础权限。
+
+## 第 1 阶段：知识与数据中控
+
+先实现：
+
+- 产品主数据；
+- 文档上传；
+- 文档解析；
+- 元数据管理；
+- 混合检索；
+- 证据返回；
+- 发布和版本。
+
+## 第 2 阶段：对话 Agent
+
+按这个顺序实现：
+
+1. 产品参数问答；
+2. 产品文档和媒体查询；
+3. 无关问题拦截；
+4. 知识不足反馈；
+5. 人工接管；
+6. 辅助故障排查；
+7. 图片产品识别；
+8. 简单产品推荐。
+
+## 第 3 阶段：产品选型与需求书
+
+实现：
+
+- 表单配置；
+- 产品筛选；
+- 规则校验；
+- 需求书生成；
+- 需求书校验；
+- 非标转人工。
+
+## 第 4 阶段：评测与中控后台
+
+注意：事件采集从第 0 阶段就开始，但完整后台可以最后实现：
+
+- Trace 查询；
+- 评测数据集；
+- 回归测试；
+- 成本看板；
+- 知识缺口处理；
+- 案例审核；
+- 用户反馈分析。
+
+## 第一版明确不做
+
+暂时不要加入：
+
+- 多 Agent；
+- 自动微调模型；
+- 自动发布知识；
+- 任意行业通用；
+- 全自动故障诊断；
+- 自动处理价格、库存、交期；
+- 复杂企业系统集成；
+- Graph RAG；
+- 复杂知识图谱。
+
+最终的整体关系应该是：
+
+```text
+知识中控提供可靠证据
+  ↓
+对话 Agent 编排流程
+  ↓
+选型模块执行结构化业务规则
+  ↓
+评测中控记录结果、控制成本、推动改进
+```
+
+建议你实际开发时先从“第 0 阶段公共契约”开始，然后进入模块一。模块一稳定之后，再写模块二，否则对话 Agent 没有可靠的数据和检索接口可用。</pre>
+  </section>
+</main>
+</body>
+</html>
